@@ -56,8 +56,9 @@
 
     <details open>
       <summary>Border</summary>
+      <label class="row">Style <select id="borderPick" aria-label="Choose a border"></select></label>
       <div class="field"><span class="lbl">Colours</span><div class="tiles pal" id="palSw"></div></div>
-      <label class="field"><span class="lbl">Ornament</span>
+      <label class="field" id="richField"><span class="lbl">Ornament</span>
         <input type="range" data-k="border.richness" min="0" max="1" step="0.01">
         <span class="ends"><i>Simple</i><i>Ornate</i></span></label>
       <label class="field"><span class="lbl">Width <output data-for="border.width"></output></span>
@@ -76,6 +77,7 @@
         </div>
       </div>
       <button class="wide" id="shuffle">Generate a new border</button>
+      <button class="wide" id="designBorder">Create your own</button>
     </details>
 
     <details open>

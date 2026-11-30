@@ -107,6 +107,13 @@ function cleanImages(raw) {
 }
 const readLS = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let state = sanitize(readLS(KEY));
+// saved borders live in their own key, so they outlast any one set
+const LIBKEY = 'cartagloria.borders.v1';
+let library = Border.cleanLibrary(readLS(LIBKEY));
+function saveLibrary() {
+  try { localStorage.setItem(LIBKEY, JSON.stringify(library)); }
+  catch { toast('This browser has no room left to keep your borders. Use “Save file” to keep this one with the set.'); }
+}
 const images = cleanImages(readLS(IMGKEY));
 
 // undo history of serialized states; images live outside it so snapshots stay small
@@ -226,34 +233,36 @@ function ageDefs(a) {
 
 const TONE = `<svg class="tone" width="100%" height="100%" aria-hidden="true"><defs><radialGradient id="tg" r="72%"><stop offset="55%" stop-color="#8d6534" stop-opacity="0"/><stop offset="100%" stop-color="#7a5326" stop-opacity=".9"/></radialGradient></defs><rect width="100%" height="100%" fill="#c4a36a" class="t-wash"/><rect width="100%" height="100%" fill="url(#tg)" class="t-edge"/><rect width="100%" height="100%" filter="url(#f-fox)" class="t-fox"/></svg>`;
 
-function sheetHTML(s, si, spec, pal) {
-  const pw = s.pageW * PX, ph = s.pageH * PX, cw = s.cardW * PX, ch = s.cardH * PX, cx = (pw - cw) / 2, cy = (ph - ch) / 2;
-  const u = G.u * PX, e = EDGE * PX, fw = cw - 2 * e, fh = ch - 2 * e; // fw × fh: the face the design fills
-  let deco = '', boxes;
+// The border-only drawing for one card face, in face px: { svg, W, H, boxes, single }.
+// boxes say where each column's text goes; in one-frame mode svg also holds the dividers between columns.
+function faceSVG(s, spec, pal) {
+  const u = 0.5 * s.cardH * PX, e = EDGE * PX, fw = s.cardW * PX - 2 * e, fh = s.cardH * PX - 2 * e, wd = state.border.width, shape = state.paper.shape;
+  const draw = (sh, W) => memo(borderCache, JSON.stringify([spec, state.border.palette, sh, W, fh, u, wd]), () => borderSVG(spec, pal, sh, W, fh, u, wd));
   if (single(s)) {
     // one frame round the whole card; the columns sit inside it, split by a narrow band, a line, or a gap
-    const o = memo(borderCache, JSON.stringify([spec, state.border.palette, 'square', fw, fh, u, state.border.width]), () => borderSVG(spec, pal, 'square', fw, fh, u, state.border.width));
-    const div = Border.dividerSVG(spec, pal, state.border.divider, u, state.border.width), y = o.inset, h = fh - 2 * o.inset - o.bottom;
+    const o = draw('square', fw), div = Border.dividerSVG(spec, pal, state.border.divider, u, wd), y = o.inset, h = fh - 2 * o.inset - o.bottom;
     const inner = fw - 2 * o.inset - (s.panels.length - 1) * div.w, total = s.panels.reduce((a, g) => a + g.w, 0);
-    let x = o.inset;
-    boxes = s.panels.map((g, i) => {
-      if (i) { deco += div.draw(x, y, h); x += div.w; }
+    let x = o.inset, svg = o.svg;
+    const boxes = s.panels.map((g, i) => {
+      if (i) { svg += div.draw(x, y, h); x += div.w; }
       const b = { x, y, W: inner * g.w / total, H: h };
       x += b.W;
-      return b;
+      return { ...b, svg: Art.columnArch(shape, b.W, b.H, u, pal), ins: 0.04 * u, bottom: 0 };
     });
-    deco = `<div class="ink"><svg class="border" width="${f2(fw)}" height="${f2(fh)}" aria-hidden="true">${o.svg}${deco}</svg></div>`;
-    boxes = boxes.map(b => ({ ...b, svg: Art.columnArch(state.paper.shape, b.W, b.H, u, pal), ins: 0.04 * u, bottom: 0 }));
-  } else {
-    boxes = s.panels.map(g => {
-      const W = g.w * PX, b = memo(borderCache, JSON.stringify([spec, state.border.palette, state.paper.shape, W, fh, u, state.border.width]), () => borderSVG(spec, pal, state.paper.shape, W, fh, u, state.border.width));
-      return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, ins: b.inset + 0.04 * u, bottom: b.bottom };
-    });
+    return { svg, W: fw, H: fh, boxes, single: true };
   }
-  const panels = deco + s.panels.map((g, pi) => panelHTML(s.data.panels[pi], boxes[pi], si, pi, pal)).join('');
+  const boxes = s.panels.map(g => { const W = g.w * PX, b = draw(shape, W); return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, ins: b.inset + 0.04 * u, bottom: b.bottom }; });
+  return { svg: boxes.map(b => `<g transform="translate(${f2(b.x)} 0)">${b.svg}</g>`).join(''), W: fw, H: fh, boxes, single: false };
+}
+
+function sheetHTML(s, si, spec, pal) {
+  const pw = s.pageW * PX, ph = s.pageH * PX, cw = s.cardW * PX, ch = s.cardH * PX, cx = (pw - cw) / 2, cy = (ph - ch) / 2, e = EDGE * PX;
+  const face = faceSVG(s, spec, pal);
+  const deco = face.single ? `<div class="ink"><svg class="border" width="${f2(face.W)}" height="${f2(face.H)}" aria-hidden="true">${face.svg}</svg></div>` : '';
+  const panels = deco + s.panels.map((g, pi) => panelHTML(s.data.panels[pi], face.boxes[pi], si, pi, pal)).join('');
   const badges = s.panels.map((g, pi) => `<b class="pt no-print" data-pt="${si}-${pi}" style="left:${f2(cx + e + (g.x + g.w / 2) * PX)}px;top:${f2(cy + ch + 10)}px"></b>`).join('');
   return `<section class="sheet" data-i="${si}" data-page="${s.page}" style="width:${f2(pw)}px;height:${f2(ph)}px">` +
-    `<div class="card" style="left:${f2(cx)}px;top:${f2(cy)}px;width:${f2(cw)}px;height:${f2(ch)}px"><div class="face" style="left:${f2(e)}px;top:${f2(e)}px;width:${f2(fw)}px;height:${f2(fh)}px">${panels}</div>${TONE}</div>` +
+    `<div class="card" style="left:${f2(cx)}px;top:${f2(cy)}px;width:${f2(cw)}px;height:${f2(ch)}px"><div class="face" style="left:${f2(e)}px;top:${f2(e)}px;width:${f2(face.W)}px;height:${f2(face.H)}px">${panels}</div>${TONE}</div>` +
     crop(pw, ph, cx, cy, cw, ch) + badges +
     `<div class="meta no-print">${Latin.esc(s.data.name)}<span>${s.paperName} ${s.land ? 'landscape' : 'portrait'}, card ${inch(s.cardW)} × ${inch(s.cardH)} in</span></div></section>`;
 }
@@ -686,7 +695,27 @@ function syncControls() {
   side.querySelectorAll('[data-k]').forEach(el => { const v = getK(state, el.dataset.k); if (el.type === 'checkbox') el.checked = v; else el.value = v; });
   side.querySelectorAll('input[type=radio]').forEach(el => { el.checked = String(getK(state, el.name)) === el.value; });
   $('#dividerField').hidden = state.border.center !== 'single';
+  $('#richField').hidden = state.border.origin !== 'generated';
+  borderOptions();
   outputs();
+}
+// The border chooser: the generated border (or the user's unsaved one), then the ready-made borders, then the user's saved ones.
+function borderOptions() {
+  const b = state.border, opt = (v, n) => `<option value="${v}">${Latin.esc(n)}</option>`;
+  const cur = b.origin === 'builtin' ? Border.BUILTIN.find(x => x.name === b.name) : b.origin === 'saved' ? library.find(x => x.name.toLowerCase() === b.name.toLowerCase()) : null;
+  const value = b.origin === 'generated' ? 'gen' : cur ? (b.origin === 'builtin' ? 'b:' : 's:') + cur.id : 'own';
+  $('#borderPick').innerHTML = (value === 'gen' ? opt('gen', 'Generated') : value === 'own' ? opt('own', b.name || 'Your own') : '') +
+    `<optgroup label="Ready-made">${Border.BUILTIN.map(x => opt('b:' + x.id, x.name)).join('')}</optgroup>` +
+    (library.length ? `<optgroup label="Yours">${library.map(x => opt('s:' + x.id, x.name)).join('')}</optgroup>` : '');
+  $('#borderPick').value = value;
+}
+// Put a ready-made or saved border on the whole set, with the palette it was made in. Undo brings the last one back.
+function applyBorder(entry, origin) {
+  Object.assign(state.border, { spec: structuredClone(entry.spec), palette: entry.spec.palette, origin, name: entry.name });
+  commit();
+  dcTiles();
+  syncControls();
+  schedule();
 }
 function outputs() {
   side.querySelectorAll('output[data-for]').forEach(o => { o.textContent = FMT[o.dataset.for](getK(state, o.dataset.for)); });
@@ -903,7 +932,13 @@ $('#shuffle').addEventListener('click', () => {
   b.seed = Math.floor(Math.random() * 2 ** 31);
   Object.assign(b, { spec: genBorder(b.seed, b.richness), origin: 'generated', name: '' });
   commit();
+  syncControls();
   render();
+});
+$('#borderPick').addEventListener('change', e => {
+  const v = e.target.value, id = v.slice(2);
+  const entry = v.startsWith('b:') ? Border.BUILTIN.find(x => x.id === id) : v.startsWith('s:') ? library.find(x => x.id === id) : null;
+  if (entry) applyBorder(entry, v.startsWith('b:') ? 'builtin' : 'saved');
 });
 $('#reset').addEventListener('click', () => { state = DEFAULTS(); sel = null; commit(); refreshAll(); toast('Started over. Undo brings your set back.'); });
 $('#zoom').addEventListener('input', e => { const r = wrap.getBoundingClientRect(); zoomAt(+e.target.value, r.left + r.width / 2, r.top + r.height / 2); });
