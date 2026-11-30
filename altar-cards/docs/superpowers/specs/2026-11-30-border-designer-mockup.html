@@ -1,0 +1,191 @@
+<style>
+  .cards { grid-template-columns: 1fr; }
+  .card-image { aspect-ratio: auto; background: #f3ead6; display: block; }
+  .card-image svg { display: block; width: 100%; height: auto; }
+</style>
+<h2>Rope, fourth pass: free-standing and following a curve</h2>
+<p class="subtitle">Each strip is the top edge of a card in the Chromolith palette. All three use every effect you picked: keylines, light, shadow, patterned ground, gilt, wobble and grain. Click the ones that work, then tell me in the terminal.</p>
+<div class="cards" id="cards" data-multiselect></div>
+<script>
+(function () {
+  const C = { ink: '#2a2521', rule: '#26332f', gold: '#c4963e', p: '#4c8aa3', s: '#3d7a56', a: '#dc7444', d: '#5b3b29', l: '#a8cdd9', cream: '#efe0b4' };
+  const f = n => +n.toFixed(2);
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const pathOf = pts => 'M' + pts.map(([x, y]) => f(x) + ',' + f(y)).join('L');
+  let N = 0;
+
+  function card(o) {
+    const id = 'c' + (N++), W = 600, H = 170, X0 = 0, X1 = 600;
+    const OUT = [16, 34], MAIN = [34, 86], INN = [86, 100];
+    const reg = o.K ? ' transform="translate(.9 .7)"' : '';
+    const defs = [
+      `<radialGradient id="${id}sh" cx=".5" cy=".5" r=".5" fx=".32" fy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".75" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></radialGradient>`,
+      `<filter id="${id}ds" x="-30%" y="-60%" width="160%" height="220%"><feDropShadow dx="1.3" dy="1.7" stdDeviation="1" flood-color="#1a120c" flood-opacity=".6"/></filter>`,
+      `<filter id="${id}ds2" x="-5%" y="-20%" width="110%" height="160%"><feDropShadow dx="0" dy="2.5" stdDeviation="1.8" flood-color="#1a120c" flood-opacity=".4"/></filter>`,
+      `<pattern id="${id}dia" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0,6L6,0L12,6L6,12Z" fill="none" stroke="#000" stroke-opacity=".28" stroke-width=".8"/><circle cx="6" cy="6" r="1.1" fill="#fff" fill-opacity=".45"/><circle cx="0" cy="0" r=".9" fill="#f1d58c"/><circle cx="12" cy="0" r=".9" fill="#f1d58c"/><circle cx="0" cy="12" r=".9" fill="#f1d58c"/><circle cx="12" cy="12" r=".9" fill="#f1d58c"/></pattern>`,
+      `<pattern id="${id}hat" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0,0V2.6" stroke="#7a5717" stroke-opacity=".55" stroke-width=".7"/></pattern>`,
+      `<filter id="${id}wb" color-interpolation-filters="sRGB" x="0" y="-10%" width="100%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="1" seed="4" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2" xChannelSelector="R" yChannelSelector="G"/></filter>`,
+      `<filter id="${id}gr" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .12  0 0 0 0 .08  0 0 0 0 .04  0 0 0 -2 1.25"/></filter>`,
+      `<filter id="${id}wash" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".018 .05" numOctaves="3" seed="2"/><feColorMatrix values="0 0 0 0 .1  0 0 0 0 .06  0 0 0 0 .02  0 0 0 -1.4 .8"/></filter>`,
+      `<clipPath id="${id}mc"><rect x="${X0}" y="${MAIN[0]}" width="${X1 - X0}" height="${MAIN[1] - MAIN[0]}"/></clipPath>`,
+    ];
+    const S = o.S ? ` filter="url(#${id}ds)"` : '';
+
+    // A filled shape: colour (slightly off-register when keylined), optional shine, then the dark keyline.
+    const shape = (el, fill, shine) =>
+      el(`fill="${fill}"${reg}`) + (o.M && shine ? el(`fill="url(#${id}sh)"${reg}`) : '') +
+      (o.K ? el(`fill="none" stroke="${C.ink}" stroke-width="1.1"`) : '');
+    // A stroked strand: keyline under, colour, then highlight and shade inside the strand.
+    const strand = (d, color, w, dk = d) =>
+      (o.K || o.forceK ? `<path d="${dk}" fill="none" stroke="${C.ink}" stroke-width="${f(w + 2.4)}"/>` : '') +
+      `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"${reg}/>` +
+      (o.M ? `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="${f(w * .3)}" transform="translate(0 ${f(w * .27)})"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="${f(w * .18)}" transform="translate(${f(-w * .1)} ${f(-w * .24)})"/>` : '');
+
+    const bandBg = ([y0, y1], fill) => `<rect x="${X0}" y="${y0}" width="${X1 - X0}" height="${y1 - y0}" fill="${fill}"/>`;
+    let bands = '', motifs = '';
+
+    // ---- outer band
+    if (o.gold) {
+      bands += bandBg(OUT, C.gold) + bandBg(OUT, `url(#${id}hat)`) +
+        `<path d="M${X0},${OUT[0] + 1}H${X1}" stroke="#f6e3a6" stroke-width="1.2"/><path d="M${X0},${OUT[1] - 1}H${X1}" stroke="#6e4c12" stroke-width="1.2"/>`;
+    } else bands += bandBg(OUT, C.d);
+    const oc = (OUT[0] + OUT[1]) / 2;
+    for (let x = X0 + 7; x < X1; x += 14) motifs += shape(a => `<circle cx="${x}" cy="${oc}" r="4" ${a}/>`, o.gold ? '#9b2a1f' : C.l, true) +
+      (o.gold && o.M ? `<circle cx="${x - 1.2}" cy="${oc - 1.3}" r=".9" fill="#fff"/>` : '');
+
+    // ---- main band
+    const mh = MAIN[1] - MAIN[0], mc = (MAIN[0] + MAIN[1]) / 2;
+    const motif = o.motif || 'twist';
+    bands += bandBg(MAIN, motif === 'plait' ? C.d : C.p);
+    if (o.G) bands += bandBg(MAIN, `url(#${id}dia)`);
+    let main = '';
+    if (motif === 'twist') {
+      const A = mh * .28, P = mh * 1.7, w = mh * .16, pts = s => { const r = []; for (let x = X0 - 4; x <= X1 + 4; x += 2) r.push([x, mc + s * A * Math.sin(2 * Math.PI * x / P)]); return r; };
+      main += strand(pathOf(pts(-1)), C.a, w) + strand(pathOf(pts(1)), C.s, w);
+      for (let x = P / 4; x < X1; x += P / 2) main += shape(a => `<circle cx="${f(x)}" cy="${mc}" r="${f(mh * .08)}" ${a}/>`, C.cream, true);
+    }
+    if (motif === 'plait') {
+      const A = mh * .32, P = mh * 2.1, w = mh * .17, cols = [C.a, C.l, C.cream], kw = w + 2.4;
+      const y = (i, x) => mc + A * Math.sin(2 * Math.PI * x / P + i * 2 * Math.PI / 3);
+      const seg = (i, a, b) => { const r = []; for (let x = a; x <= b + .01; x += 1) r.push([x, y(i, x)]); return pathOf(r); };
+      for (let i = 0; i < 3; i++) main += strand(seg(i, X0 - 4, X1 + 4), cols[i], w);
+      // At each crossing, redraw the upper strand across the whole stretch where the two touch,
+      // so near-parallel runs by the peaks obey over/under too. Over/under alternates along each strand.
+      const touch = (i, j, x) => Math.abs(y(i, x) - y(j, x)) < kw;
+      for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) for (let x = X0 - 4; x < X1 + 4; x += .5) {
+        const d0 = y(i, x) - y(j, x), d1 = y(i, x + .5) - y(j, x + .5);
+        if (d0 * d1 > 0) continue;
+        const xc = x + .25, down = y(i, xc + .5) > y(i, xc), over = down !== (y(i, xc) > mc) ? i : j;
+        let xa = xc, xb = xc;
+        while (touch(i, j, xa - .5) && xa > xc - P / 3) xa -= .5;
+        while (touch(i, j, xb + .5) && xb < xc + P / 3) xb += .5;
+        main += strand(seg(over, xa - 1.5, xb + 1.5), cols[over], w, seg(over, xa, xb)); // no per-crossing shadow: it read as strands piling up
+      }
+    }
+    if (motif === 'rope') {
+      // Rope = rotated bars (top-left and bottom-right corners rounded) stacked along a path, free-standing in the band.
+      const r = rng(5), ang = 57, sa = Math.sin(ang * Math.PI / 180), ca = Math.cos(ang * Math.PI / 180);
+      const Wr = mh * (o.ropeW || .55), T = Wr / (1.9 * sa + ca), L = 1.9 * T, R = T * .75, pitch = T / sa;
+      const curve = o.curve || 'straight', P = mh * (o.curveP || 3), A = mh * (o.amp || .17);
+      const yf = x => curve === 'wave' ? mc + A * Math.sin(2 * Math.PI * x / P) : curve === 'swag' ? mc - A + 2 * A * Math.abs(Math.sin(Math.PI * x / P)) : mc;
+      defs.push(`<linearGradient id="${id}rx"><stop offset="0" stop-color="#2a1a06" stop-opacity=".5"/><stop offset=".3" stop-color="#2a1a06" stop-opacity="0"/><stop offset=".72" stop-color="#2a1a06" stop-opacity="0"/><stop offset="1" stop-color="#2a1a06" stop-opacity=".45"/></linearGradient>`,
+        `<linearGradient id="${id}ry" x2="0" y2="1"><stop offset=".1" stop-color="#fff4cc" stop-opacity=".65"/><stop offset=".45" stop-color="#fff4cc" stop-opacity="0"/><stop offset=".68" stop-color="#3a2405" stop-opacity="0"/><stop offset="1" stop-color="#3a2405" stop-opacity=".5"/></linearGradient>`);
+      // Sample the path by arc length; pieces are laid along it.
+      const pts = []; for (let x = X0 - mh * 2; x <= X1 + mh * 2; x += 1) pts.push([x, yf(x)]);
+      const cum = [0]; for (let n = 1; n < pts.length; n++) cum.push(cum[n - 1] + Math.hypot(pts[n][0] - pts[n - 1][0], pts[n][1] - pts[n - 1][1]));
+      const frame = sv => { // centre point and unit tangent at arc length sv
+        let n = 1; while (n < cum.length - 1 && cum[n] < sv) n++;
+        const [x0, y0] = pts[n - 1], [x1, y1] = pts[n], d = cum[n] - cum[n - 1] || 1, k = (sv - cum[n - 1]) / d;
+        return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, (x1 - x0) / d, (y1 - y0) / d];
+      };
+      const ra = ang * Math.PI / 180, axis = (tx, ty) => [tx * Math.cos(ra) - ty * Math.sin(ra), tx * Math.sin(ra) + ty * Math.cos(ra)];
+      const meet = (p, d, q, e) => { const den = d[0] * e[1] - d[1] * e[0], u = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den; return [p[0] + d[0] * u, p[1] + d[1] * u]; };
+      const cut = sv => { const [x, y, tx, ty] = frame(sv); return [[x, y], axis(tx, ty)]; }; // shared edge between neighbours, through the rope axis
+      const Lt = cum[cum.length - 1], h = L / 2, t = T / 2;
+      const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      const round = (U, V, W, ku, kw) => { const p1 = lerp(V, U, ku), p2 = lerp(V, W, kw), c1 = lerp(p1, V, .55), c2 = lerp(p2, V, .55);
+        return `L${f(p1[0])},${f(p1[1])}C${f(c1[0])},${f(c1[1])} ${f(c2[0])},${f(c2[1])} ${f(p2[0])},${f(p2[1])}`; };
+      const P2 = a => `${f(a[0])},${f(a[1])}`;
+      let rope = '', gi = 0;
+      for (let sv = pitch; sv < Lt - pitch; sv += pitch) {
+        // A rectangle at the piece centre (ends square to its own axis), bounded by the shared cut lines either side.
+        // Where the path bends those cut lines tilt apart or together, so the piece becomes a trapezoid.
+        const [x, y, tx, ty] = frame(sv), D = axis(tx, ty), Np = [-D[1], D[0]];
+        const [qt, dt] = cut(sv - pitch / 2), [ql, dl] = cut(sv + pitch / 2);
+        const top = [x - D[0] * h, y - D[1] * h], bot = [x + D[0] * h, y + D[1] * h];
+        const UT = meet(qt, dt, top, Np), UL = meet(ql, dl, top, Np), DL = meet(ql, dl, bot, Np), DT = meet(qt, dt, bot, Np);
+        const d = `M${P2(UT)}` + round(UT, UL, DL, .75, .39) + `L${P2(DL)}` + round(DL, DT, UT, .75, .39) + 'Z';
+        const g = ['#c4963e', '#c99c45', '#bd8f37'][Math.floor(r() * 3)], gid = id + 'r' + (gi++), tr = lerp(UT, DT, .5), ld = lerp(UL, DL, .5);
+        defs.push(`<linearGradient id="${gid}a" gradientUnits="userSpaceOnUse" x1="${f(top[0])}" y1="${f(top[1])}" x2="${f(bot[0])}" y2="${f(bot[1])}"><stop offset="0" stop-color="#2a1a06" stop-opacity=".5"/><stop offset=".3" stop-color="#2a1a06" stop-opacity="0"/><stop offset=".7" stop-color="#2a1a06" stop-opacity="0"/><stop offset="1" stop-color="#2a1a06" stop-opacity=".45"/></linearGradient>`,
+          `<linearGradient id="${gid}b" gradientUnits="userSpaceOnUse" x1="${f(tr[0])}" y1="${f(tr[1])}" x2="${f(ld[0])}" y2="${f(ld[1])}"><stop offset="0" stop-color="#3a2405" stop-opacity=".45"/><stop offset=".35" stop-color="#3a2405" stop-opacity="0"/><stop offset=".6" stop-color="#fff4cc" stop-opacity="0"/><stop offset=".92" stop-color="#fff4cc" stop-opacity=".6"/></linearGradient>`);
+        rope += `<path d="${d}" fill="${g}"/><path d="${d}" fill="url(#${gid}b)"/><path d="${d}" fill="url(#${gid}a)"/><path d="${d}" fill="none" stroke="${C.ink}" stroke-width="1.15" stroke-linejoin="round"/>`;
+      }
+      if (curve === 'swag') for (let x = 0; x <= X1 + P; x += P) rope += shape(at => `<circle cx="${f(x)}" cy="${f(mc - A)}" r="${f(Wr * .55)}" ${at}/>`, '#9b2a1f', true) + shape(at => `<circle cx="${f(x)}" cy="${f(mc - A)}" r="${f(Wr * .22)}" ${at}/>`, C.gold, true);
+      motifs += `<g${S}>${rope}</g>`; main = '';
+    }
+    if (motif === 'vine') {
+      // Rinceau: a wavy stem; at every crest a branch peels off and curls into the hollow, ending in a flower.
+      const r = rng(9), P = mh * 2.6, A = mh * .2, yv = x => mc - A * Math.sin(2 * Math.PI * x / P);
+      const stem = []; for (let x = X0 - 4; x <= X1 + 4; x += 2) stem.push([x, yv(x)]);
+      let back = '', front = '', leaves = '', flowers = '';
+      const kc = o.K ? C.ink : '#24503a';
+      const leaf = (x0, y0, ang, s) => {
+        const g = ['#3d7a56', '#4a8a5c', '#356b4a'][Math.floor(r() * 3)], trefoil = r() < .4, len = mh * .3 * s, wid = mh * .11 * s;
+        const one = (a, l, wd) => { const tr = `translate(${f(x0)} ${f(y0)}) rotate(${f(a)})`, el = at => `<path d="M0,0Q${f(l * .45)},${f(-wd * 1.2)} ${f(l)},0Q${f(l * .5)},${f(wd)} 0,0Z" transform="${tr}" ${at}/>`;
+          return shape(el, g) + (o.M ? `<path d="M0,0Q${f(l * .45)},${f(-wd * 1.2)} ${f(l)},0Z" transform="${tr}" fill="#fff" fill-opacity=".25"/>` : '') + `<path d="M1,0Q${f(l * .5)},${f(-wd * .15)} ${f(l * .85)},0" transform="${tr}" fill="none" stroke="${kc}" stroke-width=".6"/>`; };
+        return trefoil ? one(ang - 38, len * .7, wid * .8) + one(ang + 38, len * .7, wid * .8) + one(ang, len, wid) : one(ang, len, wid);
+      };
+      const flower = (x, y) => {
+        let s = ''; const pr = mh * .085, rot = r() * 72;
+        for (let k = 0; k < 5; k++) { const a = (rot + k * 72) * Math.PI / 180, px = x + Math.cos(a) * pr, py = y + Math.sin(a) * pr;
+          s += shape(at => `<ellipse cx="${f(px)}" cy="${f(py)}" rx="${f(pr * .95)}" ry="${f(pr * .62)}" transform="rotate(${f(rot + k * 72)} ${f(px)} ${f(py)})" ${at}/>`, C.a, true); }
+        return s + shape(at => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(pr * .55)}" ${at}/>`, C.gold, true);
+      };
+      for (let k = -1, xk = P / 4 - P / 2; xk < X1 + P; k++, xk += P / 2) {
+        const dir = yv(xk) < mc ? 1 : -1; // 1: crest at top, curl below; -1: trough, curl above
+        const top = yv(xk), R0 = A * 1.6, cx = xk + 3, cy = top + dir * R0, turns = 2.4 + r() * .4, b = Math.log(4) / (turns * Math.PI);
+        const pts = [];
+        for (let t = 0; t <= 1.0001; t += .02) { const th = t * turns * Math.PI, rr = R0 * Math.exp(-b * th), a = -dir * Math.PI / 2 + dir * th; pts.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a), t]); }
+        for (let n = 1; n < pts.length; n++) { const [x0, y0, t] = pts[n - 1], [x1, y1] = pts[n], wd = 3 * (1 - t * .6), d = `M${f(x0)},${f(y0)}L${f(x1)},${f(y1)}`;
+          if (o.K) back += `<path d="${d}" stroke="${C.ink}" stroke-width="${f(wd + 2.2)}" stroke-linecap="round"/>`;
+          front += `<path d="${d}" stroke="#4f6b2e" stroke-width="${f(wd)}" stroke-linecap="round"/>`; }
+        for (const t of [.22 + r() * .08, .5 + r() * .1]) { // leaves pointing outward from the curl
+          const i = Math.round(t * 50), [x, y] = pts[i], ang = Math.atan2(y - cy, x - cx) * 180 / Math.PI;
+          leaves += leaf(x, y, ang + (r() - .5) * 30, .8 + r() * .35);
+        }
+        const e = pts[pts.length - 1]; flowers += r() < .7 ? flower(e[0], e[1]) : '';
+        const lx = xk + P / 4 + (r() - .5) * 8; leaves += leaf(lx, yv(lx), (dir > 0 ? 145 : -145) + (r() - .5) * 30, .75 + r() * .3); // leaf on the stem in the gap
+      }
+      main += back + strand(pathOf(stem), '#4f6b2e', 3.4) + front + leaves + flowers;
+    }
+    if (motif !== 'plait') motifs += main ? `<g${S}>${main}</g>` : '';
+    else motifs += main;
+
+    // ---- inner band: beads
+    bands += bandBg(INN, C.a);
+    const ic = (INN[0] + INN[1]) / 2;
+    for (let x = X0 + 7.5; x < X1; x += 15) motifs += shape(a => `<ellipse cx="${x}" cy="${ic}" rx="4.6" ry="3.6" ${a}/>`, C.cream, true) + shape(a => `<circle cx="${x + 7.5}" cy="${ic}" r="1.4" ${a}/>`, C.d, false);
+
+    // ---- rules at band edges
+    const rw = o.K ? 1.3 : .8, rc = o.K ? C.ink : C.rule;
+    const rules = [OUT[0], OUT[1], MAIN[1], INN[1]].map(yy => `<path d="M${X0},${yy}H${X1}" stroke="${rc}" stroke-width="${rw}"/>`).join('');
+
+    let art = bands + `<g>${motifs.replace(/<g><\/g>/g, '')}</g>` + rules;
+    if (o.N) art += `<rect x="${X0}" y="${OUT[0]}" width="${X1 - X0}" height="${INN[1] - OUT[0]}" filter="url(#${id}wash)" opacity=".5"/><rect x="${X0}" y="${OUT[0]}" width="${X1 - X0}" height="${INN[1] - OUT[0]}" filter="url(#${id}gr)" opacity=".35"/>`;
+    if (o.W) art = `<g filter="url(#${id}wb)">${art}</g>`;
+    if (o.S) art = `<g filter="url(#${id}ds2)">${art}</g>`;
+    const text = `<text x="40" y="146" font-family="Georgia, serif" font-size="22" fill="#2a2521"><tspan fill="#cf5f36" font-size="32">G</tspan>loria in excelsis Deo</text>`;
+    return `<svg viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs>${art}${text}</svg>`;
+  }
+
+  const base = { K: 1, M: 1, S: 1 };
+  const list = [
+    ['rope-small', 'Rope with space round it', 'Bars shaped like your sketch, stacked along the band. The rounded ends make the bumpy outline, and the ground shows above and below.', { ...base, gold: 1, G: 1, motif: 'rope', ropeW: .55, W: 1, N: 1 }],
+    ['rope-big', 'Same rope, thicker', 'Rope thickness would be a slider. This one fills about 80% of the band.', { ...base, gold: 1, G: 1, motif: 'rope', ropeW: .8, W: 1, N: 1 }],
+    ['rope-wave', 'Rope on a wave', 'The path follows a sine curve. Wavelength and height would be sliders.', { ...base, gold: 1, G: 1, motif: 'rope', ropeW: .42, curve: 'wave', curveP: 3.2, amp: .2, W: 1, N: 1 }],
+    ['rope-swag', 'Rope in swags', 'The rope hangs in loops between studs, like a garland. The number of loops along a side would be a slider.', { ...base, gold: 1, G: 1, motif: 'rope', ropeW: .42, curve: 'swag', curveP: 2.6, amp: .2, W: 1, N: 1 }],
+  ];
+  document.getElementById('cards').innerHTML = list.map(([k, t, d, o], i) =>
+    `<div class="card" data-choice="${k}" onclick="toggleSelect(this)"><div class="card-image">${card(o)}</div><div class="card-body"><h3>${i + 1}. ${t}</h3><p>${d}</p></div></div>`).join('');
+})();
+</script>
