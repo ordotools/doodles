@@ -118,4 +118,12 @@ assert.ok(xs.every(x => x.a <= x.s && x.s <= x.b && x.b - x.a <= 2 * 110 / 3 + 1
 const sv = B.scrollSVG([[0, 50], [600, 50]], 26, { fg: '#3d7a56', fg2: '#dc7444', bg: '#4c8aa3' }, ds.fx, 480, 9, 0.5);
 assert.strictEqual(sv, B.scrollSVG([[0, 50], [600, 50]], 26, { fg: '#3d7a56', fg2: '#dc7444', bg: '#4c8aa3' }, ds.fx, 480, 9, 0.5)); // deterministic
 assert.ok(B.scrollCurls([[0, 50], [600, 50]], 26, 9, 0.5).every(([, y]) => Math.abs(y - 50) <= 13), 'vine stays in its band');
+// placed pieces sit on the border's midline and never overhang it
+const withPieces = B.cleanSpec({ ...ds, pieces: [{ kind: 'medallion', at: 'top', size: 1, rot: 45 }, { kind: 'boss', at: 'sides', size: 1, rot: 0 }] });
+for (const [shape, W, H] of [['square', 288, 288], ['pointed', 1700, 1250], ['round', 700, 900]]) {
+  const u = H / 2, o = B.borderSVG(withPieces, pal, shape, W, H, u, 1.5);
+  const pl = B.piecePlaces(withPieces, shape, W, H, u, 1.5);
+  assert.strictEqual(pl.length, 3);
+  assert.ok(pl.every(p => p.r > 0 && p.r <= (o.inset - 0.03 * u) / 2 + 1e-9), shape + ' pieces stay inside the border');
+}
 console.log('ok');

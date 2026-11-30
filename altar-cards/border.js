@@ -247,21 +247,46 @@
   }
 
   // A band whose element follows a path along each side (rope, plait, scrolling vine).
-  function pathBand(b, shape, W, H, c, w, colors, Q) {
-    const { fx, u, idp } = Q.cx;
-    let s = '';
-    for (const side of sides(shape, W, H, c)) {
-      const pts = pathAlong(side, b.curve, b.period * w, b.amp * w);
-      if (b.el === 'rope') {
-        const Wr = w * b.size;
-        s += ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
-        if (b.curve === 'swag') for (const [x, y] of cusps(side, b.period * w, b.amp * w)) {
-          s += Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Wr * 0.55)}" ${a}/>`, colors.fg2, shine) + Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Wr * 0.22)}" ${a}/>`, colors.gold, shine);
-        }
-      } else if (b.el === 'plait') s += plaitSVG(pts, w, colors, fx, u, idp, b.size);
-      else if (b.el === 'scroll') s += scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp);
-    }
+  function pathOne(b, side, w, colors, Q) {
+    const { fx, u, idp } = Q.cx, pts = pathAlong(side, b.curve, b.period * w, b.amp * w);
+    if (b.el === 'plait') return plaitSVG(pts, w, colors, fx, u, idp, b.size);
+    if (b.el === 'scroll') return scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp);
+    const Wr = w * b.size;
+    let s = ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
+    if (b.curve === 'swag') for (const [x, y] of cusps(side, b.period * w, b.amp * w)) s += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`;
     return s;
+  }
+  const pathBand = (b, shape, W, H, c, w, colors, Q) => sides(shape, W, H, c).map(side => pathOne(b, side, w, colors, Q)).join('');
+
+  // ---------- Placed pieces and corner pieces, centred at (0, 0) with radius r ----------
+  function pieceSVG(kind, r, colors, fx, idp = 'b0', u = 480) {
+    const Q = painter({ fx, u, ink: colors.ink || '#2a2521', idp }), gold = colors.gold || '#c4963e', C = (rr, fill, o, x = 0, y = 0) => Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rr)}" ${a}/>`, fill, o);
+    if (kind === 'rosette') return MOTIFS.rosette.draw(0, r / 0.42, colors, 0, Q);
+    if (kind === 'medallion') {
+      const t = 0.26 * r, l = 0.55 * r;
+      return C(r, gold, shine) + C(0.82 * r, colors.fg) + Q.paint(a => `<path d="M${f(-t / 2)},${f(-l)}h${f(t)}v${f(l - t / 2)}h${f(l - t / 2)}v${f(t)}h${f(t / 2 - l)}v${f(l - t / 2)}h${f(-t)}v${f(t / 2 - l)}h${f(t / 2 - l)}v${f(-t)}h${f(l - t / 2)}Z" ${a}/>`, colors.fg2, shine);
+    }
+    if (kind === 'cartouche') {
+      const w = 0.8 * r, h = 0.5 * r;
+      return C(0.18 * r, gold, shine, -0.82 * r, -0.28 * r) + C(0.18 * r, gold, shine, 0.82 * r, 0.28 * r) +
+        Q.paint(a => `<rect x="${f(-w)}" y="${f(-h)}" width="${f(2 * w)}" height="${f(2 * h)}" rx="${f(0.3 * r)}" ${a}/>`, gold, shine) +
+        Q.paint(a => `<rect x="${f(-w * 0.8)}" y="${f(-h * 0.66)}" width="${f(1.6 * w)}" height="${f(1.32 * h)}" rx="${f(0.18 * r)}" ${a}/>`, colors.fg);
+    }
+    return C(r, gold, shine) + C(0.74 * r, colors.fg2, shine) + (fx.shade > 0 ? '' : C(0.2 * r, '#fff', {}, -0.25 * r, -0.25 * r)); // boss: a dome in a gilt rim
+  }
+  const bandsInset = (spec, u, width) => 0.03 * u + spec.bands.reduce((a, b) => a + b.w * u * width, 0);
+  // Pieces sit on the border's midline, at most as wide as the border, so they never reach the text.
+  function piecePlaces(spec, shape, W, H, u, width = 1) {
+    const m0 = 0.03 * u, B = bandsInset(spec, u, width), c = (m0 + B) / 2, R0 = (B - m0) / 2, sd = sides(shape, W, H, c), fb = spec.frieze ? 0.075 * u * width : 0;
+    const mid = seg => { const wk = walker(seg), [x, y] = wk.at(wk.len / 2); return [x, y]; }, out = [];
+    for (const p of spec.pieces) {
+      const at = (x, y, r = R0) => out.push({ x, y, r: p.size * r, rot: p.rot, kind: p.kind });
+      if (p.at === 'sides') { at(...mid(sd[0])); at(...mid(sd[2])); }
+      else if (p.at === 'top') at(W / 2, topY(shape, W, c, W / 2));
+      else if (fb) at(W / 2, H - B - fb / 2, Math.min(R0, fb / 2));
+      else at(...mid(sd[3]));
+    }
+    return out;
   }
 
   // ---------- Band motifs: draw(L along, w across, colors, index, P = { paint, strand }) centred at origin ----------
@@ -352,11 +377,11 @@
     return out;
   }
 
-  function motifRing(shape, W, H, c, w, motif, colors, caps, Q) {
+  function motifRing(shape, W, H, c, w, motif, colors, blocks, Q) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1];
     const M = MOTIFS[motif] || MOTIFS.plain;
     let o = segs.map(seg => along(seg, M.tile * w, w / 2, (L, i) => M.draw(L, w, colors, i, Q))).join('');
-    if (!caps) for (const [x, y] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]]) {
+    if (blocks) for (const [x, y] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]]) {
       o += Q.paint(a => `<rect x="${f(x - w / 2)}" y="${f(y - w / 2)}" width="${f(w)}" height="${f(w)}" ${a}/>`, colors.fg) + Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(w * 0.2)}" ${a}/>`, '#fff');
     }
     return o;
@@ -381,7 +406,7 @@
     const fx = spec.fx, idp = 'b' + Art.hash(JSON.stringify([spec, pal, shape, W, H, u, width])), Q = painter({ fx, u, ink: pal.ink, idp }), use = {};
     const m0 = 0.03 * u, k = fx.keyline, rw = Math.max(0.5, 0.0024 * u) * (1 + 0.6 * k), rc = k > 0 ? pal.ink : pal.rule, e = 0.0012 * u;
     const ring = d => pathD(outlinePts(shape, W, H, d)), S = fx.shadow > 0 ? ` filter="url(#${idp}-ds)"` : '';
-    const caps = spec.corner === 'capitals' && shape !== 'square';
+    const caps = spec.corner === 'capitals' && shape !== 'square', blocks = spec.corner === 'block' || (spec.corner === 'capitals' && !caps);
     let d = m0, s = '';
     const rules = [];
     for (const b of spec.bands) {
@@ -389,7 +414,7 @@
       s += groundSVG(b, pal, ring(d) + ring(d + w), ring(d + e), ring(d + w - e), idp, u, use);
       const c = colorsOf(pal, b);
       if (b.el === 'rope') use.rope = true;
-      s += `<g${S}>${PATH_ELEMENTS.includes(b.el) ? pathBand(b, shape, W, H, d + w / 2, w, c, Q) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, caps, Q)}</g>`;
+      s += `<g${S}>${PATH_ELEMENTS.includes(b.el) ? pathBand(b, shape, W, H, d + w / 2, w, c, Q) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, blocks, Q)}</g>`;
       rules.push(d);
       d += w;
     }
@@ -409,9 +434,16 @@
       const x0 = B, x1 = W - B, y0 = H - B - fb, M = MOTIFS[z.el] || MOTIFS.rosette, w = fb * 0.86, c = colorsOf(pal, z);
       farea = `M${f(x0)},${f(y0)}H${f(x1)}V${f(y0 + fb)}H${f(x0)}Z`;
       s += groundSVG(z, pal, farea, `M${f(x0)},${f(y0 + e)}H${f(x1)}`, `M${f(x0)},${f(y0 + fb - e)}H${f(x1)}`, idp, u, use);
-      s += `<g${S}>${along([[x0, y0 + fb / 2], [x1, y0 + fb / 2]], M.tile * w, 0, (L, i) => M.draw(L, w, c, i, Q))}</g>`;
+      const line = [[x0, y0 + fb / 2], [x1, y0 + fb / 2]];
+      s += `<g${S}>${PATH_ELEMENTS.includes(z.el) ? pathOne({ ...BAND, el: z.el, size: 0.7 }, line, w, c, Q) : along(line, M.tile * w, 0, (L, i) => M.draw(L, w, c, i, Q))}</g>`;
+      if (z.el === 'rope') use.rope = true;
       s += `<path d="M${f(x0)},${f(y0)}H${f(x1)}" stroke="${rc}" stroke-width="${f(rw)}"/>`;
     }
+    const R0 = bw / 2, cc = (m0 + B) / 2, sy = sides(shape, W, H, cc)[1][0][1], ca = colorsOf(pal, spec.bands.reduce((a, x) => (x.w > a.w ? x : a)));
+    let pcs = '';
+    if (spec.corner === 'boss' || spec.corner === 'rosette') for (const [x, y] of [[cc, H - cc], [cc, sy], [W - cc, sy], [W - cc, H - cc]]) pcs += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG(spec.corner, R0, ca, fx, idp, u)}</g>`;
+    for (const p of piecePlaces(spec, shape, W, H, u, width)) pcs += `<g transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f(p.rot)})">${pieceSVG(p.kind, p.r, ca, fx, idp, u)}</g>`;
+    if (pcs) s += `<g${S}>${pcs}</g>`;
     if (fx.grain > 0) { // uneven wash and fine grain over the bands only
       const area = ring(m0) + ring(B) + farea;
       s += `<path d="${area}" fill-rule="evenodd" filter="url(#${idp}-wash)" opacity="${f(0.5 * fx.grain)}"/><path d="${area}" fill-rule="evenodd" filter="url(#${idp}-gr)" opacity="${f(0.35 * fx.grain)}"/>`;
@@ -443,7 +475,7 @@
     };
   }
 
-  const API = { sides, pathAlong, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
+  const API = { sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
