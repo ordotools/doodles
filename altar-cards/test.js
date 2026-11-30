@@ -72,4 +72,16 @@ assert.deepStrictEqual(B.cleanSpec(null), ds);
 assert.deepStrictEqual(B.genBorder(42, 0.9), B.genBorder(42, 0.9));
 assert.deepStrictEqual(B.cleanSpec(B.genBorder(7, 0.6)), B.genBorder(7, 0.6));    // generator output is already clean
 assert.strictEqual(B.col(A.PALETTES.gothic, 5), A.PALETTES.gothic.gold);
+// paths along a side: whole waves per side, ending at the corners
+const seg = [[0, 0], [600, 0]];
+for (const cv of ['straight', 'wave', 'swag']) {
+  const p = B.pathAlong(seg, cv, 130, 8);
+  const end = cv === 'swag' ? -8 : 0; // a swag ends on a stud, on the outer side of the corner
+  assert.ok(Math.hypot(p[0][0], p[0][1] - end) < 1e-6 && Math.hypot(p.at(-1)[0] - 600, p.at(-1)[1] - end) < 1e-6, cv + ' meets corners');
+  assert.ok(p.every(([, y]) => Math.abs(y) <= 8 + 1e-6), cv + ' stays within amp');
+}
+const w = B.pathAlong(seg, 'wave', 130, 8), crossings = w.slice(1).filter((q, i) => Math.sign(q[1]) !== Math.sign(w[i][1]) && q[1] !== 0).length;
+assert.ok(crossings >= 8 && crossings <= 10);                              // 600/130 → 5 whole waves: 9 sign changes, plus leaving the start
+assert.strictEqual(B.pathAlong([[0, 0], [40, 0]], 'wave', 130, 8).length > 2, true); // short side still gets a whole wave
+assert.strictEqual(B.sides('pointed', 300, 500, 20).length, 4);
 console.log('ok');

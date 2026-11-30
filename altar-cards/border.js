@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const Art = root.Art || require('./art.js');
-  const { f, rng, topY, outlinePts, pathD, along } = Art;
+  const { f, rng, topY, outlinePts, pathD, along, walker } = Art;
   // Colour slots: 0-4 palette colours, 5 gold, 9 paper, -1 none.
   const col = (pal, i) => (i < 0 ? 'none' : i === 9 ? '#fff' : i === 5 ? pal.gold : pal.colors[i]);
 
@@ -113,9 +113,27 @@
     };
   }
 
-  function motifRing(shape, W, H, c, w, motif, colors, caps) {
+  // The band centreline at inset c as four polylines: left (upward), top or arch, right (downward), bottom (leftward).
+  function sides(shape, W, H, c) {
     const top = outlinePts(shape, W, H, c).slice(1, -1), sy = top[0][1];
-    const segs = [[[c, H - c], [c, sy]], top, [[W - c, sy], [W - c, H - c]], [[W - c, H - c], [c, H - c]]];
+    return [[[c, H - c], [c, sy]], top, [[W - c, sy], [W - c, H - c]], [[W - c, H - c], [c, H - c]]];
+  }
+  // A side displaced along its outward normal by a curve with a whole number of waves, sampled every <= 2 px.
+  // Swag: cusps (studs) on the outer side, loops hanging in towards the text.
+  function pathAlong(seg, curve, period, amp) {
+    const wk = walker(seg), len = wk.len, n = Math.max(1, Math.round(len / period)), N = Math.max(2, Math.ceil(len / 2));
+    const off = curve === 'wave' ? s => amp * Math.sin(2 * Math.PI * s * n / len)
+      : curve === 'swag' ? s => amp - 2 * amp * Math.abs(Math.sin(Math.PI * s * n / len)) : () => 0;
+    const out = [];
+    for (let k = 0; k <= N; k++) {
+      const s = len * k / N, [x, y, a] = wk.at(s), r = a * Math.PI / 180, o = off(s);
+      out.push([x + Math.sin(r) * o, y - Math.cos(r) * o]); // normal = tangent rotated -90deg: points outward
+    }
+    return out;
+  }
+
+  function motifRing(shape, W, H, c, w, motif, colors, caps) {
+    const segs = sides(shape, W, H, c), sy = segs[1][0][1];
     const M = MOTIFS[motif] || MOTIFS.plain;
     let o = segs.map(seg => along(seg, M.tile * w, w / 2, (L, i) => M.draw(L, w, colors, i))).join('');
     if (!caps) for (const [x, y] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]]) {
@@ -173,7 +191,7 @@
     };
   }
 
-  const API = { MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
+  const API = { sides, pathAlong, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
