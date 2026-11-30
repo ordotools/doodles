@@ -155,9 +155,9 @@ function geometry(st = state) {
 }
 
 // ---------- rendering ----------
-const stage = $('#stage'), work = $('#work'), bar = $('#blockbar'), sizer = $('#sizer');
+const stage = $('#stage'), work = $('#work'), bar = $('#blockbar'), wrap = $('#designWrap');
 let G = null, view = 'design', sel = null, editing = null, drag = null;
-let fitCache = {}, layoutPrev = '', fontsTick = 0, zoom = 0, curZ = 1;
+let fitCache = {}, layoutPrev = '', fontsTick = 0, zoom = 0, curZ = 1, panX = 0, panY = 0;
 const borderCache = new Map(), dcCache = new Map(), processed = new Map();
 const memo = (map, key, fn) => { if (!map.has(key)) { if (map.size > 300) map.clear(); map.set(key, fn()); } return map.get(key); };
 
@@ -376,16 +376,32 @@ function pageCSS() {
   $('#pagecss').textContent = `@page { margin: 0 } @page side { size: ${s.pageW}in ${s.pageH}in; margin: 0 } @page center { size: ${c.pageW}in ${c.pageH}in; margin: 0 }`;
 }
 
+// the desk is a pan-and-zoom canvas: zoom 0 means fit and centre, otherwise curZ/panX/panY hold the view
+const ZMIN = 0.15, ZMAX = 3;
 function layoutStage() {
-  const box = $('#designWrap'), w = stage.offsetWidth, h = stage.offsetHeight;
-  const z = zoom || Math.min(box.clientWidth / w, box.clientHeight / h) * 0.995;
-  curZ = z;
-  stage.style.transform = `scale(${z})`;
-  sizer.style.width = w * z + 'px';
-  sizer.style.height = h * z + 'px';
-  sizer.style.margin = '0 auto';
-  $('#zoom').value = z;
+  const bw = wrap.clientWidth, bh = wrap.clientHeight, w = stage.offsetWidth * curZ, h = stage.offsetHeight * curZ;
+  if (!zoom) {
+    curZ = Math.min(bw / stage.offsetWidth, bh / stage.offsetHeight) * 0.995;
+    panX = (bw - stage.offsetWidth * curZ) / 2;
+    panY = (bh - stage.offsetHeight * curZ) / 2;
+  } else {
+    const m = 120; // keep at least this much of the cards on screen
+    panX = Math.min(bw - m, Math.max(m - w, panX));
+    panY = Math.min(bh - m, Math.max(m - h, panY));
+  }
+  stage.style.transform = `translate(${panX}px,${panY}px) scale(${curZ})`;
+  $('#zoom').value = curZ;
+  placeBar();
 }
+function zoomAt(z, cx, cy) {
+  const r = wrap.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
+  z = Math.min(ZMAX, Math.max(ZMIN, z));
+  panX = x - (x - panX) * z / curZ;
+  panY = y - (y - panY) * z / curZ;
+  zoom = curZ = z;
+  layoutStage();
+}
+const panBy = (dx, dy) => { zoom = curZ; panX += dx; panY += dy; layoutStage(); };
 
 // FLIP: blocks glide to their new places after a move, insert or delete
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -724,7 +740,34 @@ stage.addEventListener('mousedown', e => {
   select(blk.dataset.id);
   if (!blk.classList.contains('b-image') && !blk.classList.contains('tymp')) startEdit(blk, e.clientX, e.clientY);
 });
-$('#designWrap').addEventListener('scroll', () => placeBar(), { passive: true });
+wrap.addEventListener('scroll', () => {
+  const dx = wrap.scrollLeft, dy = wrap.scrollTop;
+  wrap.scrollLeft = wrap.scrollTop = 0;
+  if (dx || dy) panBy(-dx, -dy);
+});
+// trackpad: two fingers pan, pinch zooms (Chrome/Firefox send pinch as ctrl+wheel, Safari as gesture events).
+// mouse: wheel pans (shift for sideways), ⌘/ctrl+wheel zooms, drag the desk or middle-drag anywhere to pan.
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? wrap.clientHeight : 1;
+  if (e.ctrlKey || e.metaKey) zoomAt(curZ * Math.exp(-Math.max(-25, Math.min(25, e.deltaY * k)) * 0.01), e.clientX, e.clientY);
+  else if (e.shiftKey && !e.deltaX) panBy(-e.deltaY * k, 0);
+  else panBy(-e.deltaX * k, -e.deltaY * k);
+}, { passive: false });
+let gz = 1;
+wrap.addEventListener('gesturestart', e => { e.preventDefault(); gz = curZ; });
+wrap.addEventListener('gesturechange', e => { e.preventDefault(); zoomAt(gz * e.scale, e.clientX, e.clientY); });
+wrap.addEventListener('pointerdown', e => {
+  if (!(e.button === 1 || (e.button === 0 && !e.target.closest('.blk')))) return;
+  if (e.button === 1) e.preventDefault(); // no autoscroll
+  let x = e.clientX, y = e.clientY; // listen on window, not pointer capture, so the stage still gets its mousedown
+  wrap.classList.add('panning');
+  const move = m => { panBy(m.clientX - x, m.clientY - y); x = m.clientX; y = m.clientY; };
+  const up = () => { wrap.classList.remove('panning'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+});
 
 bar.addEventListener('mousedown', e => {
   if (editing) endEdit();
@@ -850,8 +893,8 @@ $('#jsonFile').addEventListener('change', async e => {
 });
 $('#shuffle').addEventListener('click', () => { state.border.seed = Math.floor(Math.random() * 2 ** 31); commit(); render(); });
 $('#reset').addEventListener('click', () => { state = DEFAULTS(); sel = null; commit(); refreshAll(); toast('Started over. Undo brings your set back.'); });
-$('#zoom').addEventListener('input', e => { zoom = +e.target.value; layoutStage(); placeBar(); });
-$('#zoomFit').addEventListener('click', () => { zoom = 0; layoutStage(); placeBar(); });
+$('#zoom').addEventListener('input', e => { const r = wrap.getBoundingClientRect(); zoomAt(+e.target.value, r.left + r.width / 2, r.top + r.height / 2); });
+$('#zoomFit').addEventListener('click', () => { zoom = 0; layoutStage(); });
 
 document.addEventListener('keydown', e => {
   if (editing) return;

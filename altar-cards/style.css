@@ -40,7 +40,8 @@ button.primary:hover { background: #234a3c; }
 main { flex: 1; display: flex; min-height: 0; }
 .side { width: 292px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); padding: 4px 16px 24px; }
 .work { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--desk); }
-#designWrap { flex: 1; overflow: auto; position: relative; }
+#designWrap { flex: 1; overflow: hidden; position: relative; cursor: grab; touch-action: none; }
+#designWrap.panning { cursor: grabbing; }
 #altar { position: absolute; inset: 0 0 44px 0; overflow: hidden; }
 .mode-altar #designWrap { visibility: hidden; }
 
@@ -99,7 +100,6 @@ button.quiet { background: transparent; color: var(--mute); }
 .zoom input { accent-color: #c9d6cf; }
 .mode-altar .zoom { visibility: hidden; }
 
-#sizer { position: relative; }
 #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; align-items: flex-start; gap: 64px; padding: 48px 56px 80px; }
 
 .sheet { position: relative; flex: none; background-color: var(--paper); box-shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 12px 30px rgba(0, 0, 0, .28); }
@@ -203,7 +203,7 @@ button.quiet { background: transparent; color: var(--mute); }
 @media print {
   html, body { height: auto; overflow: visible; background: #fff; display: block; }
   .top, .side, .workbar, #altar, #blockbar, #toast, .no-print { display: none !important; }
-  main, .work, #designWrap, #sizer { display: block; overflow: visible; height: auto !important; width: auto !important; background: none; visibility: visible !important; }
+  main, .work, #designWrap { display: block; overflow: visible; height: auto !important; width: auto !important; background: none; visibility: visible !important; }
   #stage { position: static; transform: none !important; display: block; padding: 0; }
   .sheet { box-shadow: none; background: none !important; break-after: page; margin: 0; overflow: hidden; }
   .sheet:last-child { break-after: auto; }
