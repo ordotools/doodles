@@ -108,4 +108,14 @@ for (let k = 0; k + 1 < rp.length; k++) {                     // neighbours shar
 assert.ok(rp.every(p => [p.UT, p.UL, p.DL, p.DT].every(([, y]) => Math.abs(y - 50) <= 10 + Wr)), 'rope stays in its band');
 const sw = B.ropePieces(B.pathAlong([[0, 50], [600, 50]], 'swag', 110, 10), Wr);   // no spikes at the swag's cusps
 assert.ok(sw.every(p => [p.UT, p.UL, p.DL, p.DT].every(q => Math.hypot(q[0] - p.c[0], q[1] - p.c[1]) <= 0.7 * Wr)), 'swag pieces stay compact');
+// plait: over and under alternates along each strand; scrolling vine is seeded and stays in its band
+const xs = B.plaitCrossings(600, 16, 110, 11);
+for (const i of [0, 1, 2]) {
+  const mine = xs.filter(x => x.i === i || x.j === i).sort((p, q) => p.s - q.s).map(x => x.over === i);
+  assert.ok(mine.length > 6 && mine.every((v, k) => k === 0 || v !== mine[k - 1]), 'strand ' + i + ' alternates');
+}
+assert.ok(xs.every(x => x.a <= x.s && x.s <= x.b && x.b - x.a <= 2 * 110 / 3 + 1e-9));
+const sv = B.scrollSVG([[0, 50], [600, 50]], 26, { fg: '#3d7a56', fg2: '#dc7444', bg: '#4c8aa3' }, ds.fx, 480, 9, 0.5);
+assert.strictEqual(sv, B.scrollSVG([[0, 50], [600, 50]], 26, { fg: '#3d7a56', fg2: '#dc7444', bg: '#4c8aa3' }, ds.fx, 480, 9, 0.5)); // deterministic
+assert.ok(B.scrollCurls([[0, 50], [600, 50]], 26, 9, 0.5).every(([, y]) => Math.abs(y - 50) <= 13), 'vine stays in its band');
 console.log('ok');

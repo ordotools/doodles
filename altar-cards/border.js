@@ -146,6 +146,106 @@
     for (let k = 0; k <= n; k++) { const [x, y, a] = wk.at(wk.len * k / n), r = a * Math.PI / 180; out.push([x + Math.sin(r) * amp, y - Math.cos(r) * amp]); }
     return out;
   }
+  // Path coordinates: s along a polyline, n along its outward normal. Returns { len, at(s, n) -> [x, y], ang(s, th) -> world degrees }.
+  function pathFrame(pts) {
+    const wk = walker(pts);
+    return {
+      len: wk.len,
+      at(s, n) { const [x, y, a] = wk.at(s), r = a * Math.PI / 180; return [x + Math.sin(r) * n, y - Math.cos(r) * n]; },
+      ang: (s, th) => wk.at(s)[2] - th, // th measured from +s towards +n (outward)
+    };
+  }
+  const lineOf = pts => 'M' + pts.map(([x, y]) => f(x) + ',' + f(y)).join('L');
+
+  // ---------- Plait: three strands n_i(s) = A sin(2 pi s / P + 2 pi i / 3) ----------
+  // Every crossing, the strand on top, and the whole stretch [a, b] where the two touch (within kw), capped at P/3 either side.
+  // Strand i is over j when (i is moving outward) XOR (the crossing is on the inner half), which alternates along each strand.
+  function plaitCrossings(len, A, P, kw) {
+    const n = (i, s) => A * Math.sin(2 * Math.PI * s / P + 2 * Math.PI * i / 3), dn = (i, s) => Math.cos(2 * Math.PI * s / P + 2 * Math.PI * i / 3);
+    const r = kw / (Math.sqrt(3) * A), half = r >= 1 ? P / 3 : Math.min(P / 3, Math.asin(r) * P / (2 * Math.PI)), out = [];
+    for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+      // n_i - n_j is proportional to cos(2 pi s / P + pi (i + j) / 3): zero at s = P/2 (k + 1/2 - (i + j)/3)
+      for (let k = -1; ; k++) {
+        const s = P / 2 * (k + 0.5 - (i + j) / 3);
+        if (s > len) break;
+        if (s < 0) continue;
+        out.push({ s, over: (dn(i, s) > 0) !== (n(i, s) < 0) ? i : j, i, j, a: s - half, b: s + half });
+      }
+    }
+    return out.sort((p, q) => p.s - q.s);
+  }
+  function plaitSVG(pts, w, colors, fx, u, idp = 'b0', size = 1) {
+    const F = pathFrame(pts), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, sw = 0.17 * w, A = 0.32 * w * size;
+    const P = F.len / Math.max(1, Math.round(F.len / (2.1 * w))), kw = sw + 0.005 * u * fx.keyline, cols = [colors.fg, colors.fg2, '#fff'];
+    const seg = (i, a, b) => { a = Math.max(0, a); b = Math.min(F.len, b); const m = Math.max(2, Math.ceil((b - a) / 1.5)), q = []; for (let k = 0; k <= m; k++) { const s = a + (b - a) * k / m; q.push(F.at(s, A * Math.sin(2 * Math.PI * s / P + 2 * Math.PI * i / 3))); } return lineOf(q); };
+    let s = '';
+    for (let i = 0; i < 3; i++) s += strand(seg(i, 0, F.len), cols[i], sw, cx);
+    const e = 0.003 * u; // no shadow at each crossing: it made the strands look piled up
+    for (const x of plaitCrossings(F.len, A, P, kw)) s += strand(seg(x.over, x.a - e, x.b + e), cols[x.over], sw, cx, seg(x.over, x.a, x.b));
+    return s;
+  }
+
+  // ---------- Scrolling vine: a wavy stem; at each crest a tapering branch curls into the hollow and ends in a flower ----------
+  function scrollGeom(pts, w, seed, density) {
+    const F = pathFrame(pts), r = rng(seed), k = w / 26, A = 0.2 * w, lim = 0.48 * w;
+    const P = F.len / Math.max(1, Math.round(F.len / (2.6 * w * (1.3 - 0.6 * density))));
+    const nAt = s => A * Math.sin(2 * Math.PI * s / P), stem = [];
+    for (let m = Math.max(2, Math.ceil(F.len / 2)), q = 0; q <= m; q++) { const s = F.len * q / m; stem.push(F.at(s, nAt(s))); }
+    const curls = [], leaves = [], flowers = [];
+    // a leaf at (s, n) pointing th (local degrees); shortened if its tip would leave the band
+    const leaf = (s, n, th, sc) => {
+      const tone = Math.floor(r() * 3), tre = r() < 0.4, len0 = 0.3 * w * sc, wid = 0.11 * w * sc;
+      const lobes = tre ? [[th - 38, 0.7], [th + 38, 0.7], [th, 1]] : [[th, 1]];
+      let kk = 1;
+      for (const [t, m] of lobes) { const dn = len0 * m * Math.sin(t * Math.PI / 180); if (Math.abs(n + dn) > lim) kk = Math.min(kk, Math.max(0, (Math.sign(dn) * lim - n) / dn)); }
+      const len = len0 * kk;
+      leaves.push({ lobes: lobes.map(([t, m]) => ({ p: F.at(s, n), ang: F.ang(s, t), len: len * m, wid: wid * (m < 1 ? 0.8 : 1), tip: F.at(s + len * m * Math.cos(t * Math.PI / 180), n + len * m * Math.sin(t * Math.PI / 180)) })), tone });
+    };
+    for (let sc = P / 4; sc < F.len; sc += P / 2) {
+      const dir = Math.sign(nAt(sc)) || 1, R0 = A * 1.6, cs = sc + 3 * k, cn = nAt(sc) - dir * R0, turns = 2.4 + r() * 0.4, bb = Math.log(4) / (turns * Math.PI), c = [];
+      for (let q = 0; q <= 50; q++) { const t = q / 50, th = t * turns * Math.PI, rr = R0 * Math.exp(-bb * th), al = dir * (Math.PI / 2 - th); c.push([cs + rr * Math.cos(al), cn + rr * Math.sin(al), t]); }
+      curls.push(c.map(([s, n, t]) => [...F.at(s, n), t]));
+      for (const t of [0.22 + r() * 0.08, 0.5 + r() * 0.1]) { // leaves pointing out from the curl
+        const [s, n] = c[Math.round(t * 50)];
+        leaf(s, n, Math.atan2(n - cn, s - cs) * 180 / Math.PI + (r() - 0.5) * 30, 0.8 + r() * 0.35);
+      }
+      const end = c[c.length - 1];
+      if (r() < 0.7) flowers.push({ p: F.at(end[0], end[1]), rot: r() * 72 });
+      const ls = sc + P / 4 + (r() - 0.5) * 8 * k; // one leaf on the stem in each gap
+      if (ls < F.len) leaf(ls, nAt(ls), (dir > 0 ? -145 : 145) + (r() - 0.5) * 30, 0.75 + r() * 0.3);
+    }
+    return { stem, curls, leaves, flowers, k };
+  }
+  const scrollCurls = (pts, w, seed, density) => {
+    const g = scrollGeom(pts, w, seed, density);
+    return [...g.stem, ...g.curls.flat().map(([x, y]) => [x, y]), ...g.leaves.flatMap(l => l.lobes.map(o => o.tip)), ...g.flowers.map(o => o.p)];
+  };
+  function scrollSVG(pts, w, colors, fx, u, seed, density, idp = 'b0') {
+    const g = scrollGeom(pts, w, seed, density), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, k = g.k;
+    const tones = [colors.fg, lighten(colors.fg, 0.05), lighten(colors.fg, -0.05)], vein = fx.keyline > 0 ? cx.ink : lighten(colors.fg, -0.2);
+    let back = '', front = '', lv = '', fl = '';
+    for (const c of g.curls) for (let q = 1; q < c.length; q++) {
+      const d = `M${f(c[q - 1][0])},${f(c[q - 1][1])}L${f(c[q][0])},${f(c[q][1])}`, wd = 3 * k * (1 - c[q - 1][2] * 0.6);
+      if (fx.keyline > 0) back += `<path d="${d}" stroke="${cx.ink}" stroke-width="${f(wd + 0.0046 * u * fx.keyline)}" stroke-linecap="round"/>`;
+      front += `<path d="${d}" stroke="${colors.fg}" stroke-width="${f(wd)}" stroke-linecap="round"/>`;
+    }
+    for (const l of g.leaves) for (const o of l.lobes) {
+      const tr = `translate(${f(o.p[0])} ${f(o.p[1])}) rotate(${f(o.ang)})`;
+      lv += paint(a => `<path d="M0,0Q${f(o.len * 0.45)},${f(-o.wid * 1.2)} ${f(o.len)},0Q${f(o.len * 0.5)},${f(o.wid)} 0,0Z" transform="${tr}" ${a}/>`, tones[l.tone], cx) +
+        (fx.shade > 0 ? `<path d="M0,0Q${f(o.len * 0.45)},${f(-o.wid * 1.2)} ${f(o.len)},0Z" transform="${tr}" fill="#fff" fill-opacity="${f(0.25 * fx.shade)}"/>` : '') +
+        `<path d="M${f(0.04 * o.len)},0Q${f(o.len * 0.5)},${f(-o.wid * 0.15)} ${f(o.len * 0.85)},0" transform="${tr}" fill="none" stroke="${vein}" stroke-width="${f(0.6 * k)}"/>`;
+    }
+    for (const { p: [x, y], rot } of g.flowers) {
+      const pr = 0.085 * w;
+      for (let q = 0; q < 5; q++) {
+        const a = (rot + q * 72) * Math.PI / 180, px = x + Math.cos(a) * pr, py = y + Math.sin(a) * pr;
+        fl += paint(at => `<ellipse cx="${f(px)}" cy="${f(py)}" rx="${f(pr * 0.95)}" ry="${f(pr * 0.62)}" transform="rotate(${f(rot + q * 72)} ${f(px)} ${f(py)})" ${at}/>`, colors.fg2, cx, shine);
+      }
+      fl += paint(at => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(pr * 0.55)}" ${at}/>`, colors.gold || '#c4963e', cx, shine);
+    }
+    return back + strand(lineOf(g.stem), colors.fg, 3.4 * k, cx) + front + lv + fl;
+  }
+
   // A band whose element follows a path along each side (rope, plait, scrolling vine).
   function pathBand(b, shape, W, H, c, w, colors, Q) {
     const { fx, u, idp } = Q.cx;
@@ -158,7 +258,8 @@
         if (b.curve === 'swag') for (const [x, y] of cusps(side, b.period * w, b.amp * w)) {
           s += Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Wr * 0.55)}" ${a}/>`, colors.fg2, shine) + Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Wr * 0.22)}" ${a}/>`, colors.gold, shine);
         }
-      }
+      } else if (b.el === 'plait') s += plaitSVG(pts, w, colors, fx, u, idp, b.size);
+      else if (b.el === 'scroll') s += scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp);
     }
     return s;
   }
@@ -342,7 +443,7 @@
     };
   }
 
-  const API = { sides, pathAlong, ropePieces, ropeSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
+  const API = { sides, pathAlong, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
