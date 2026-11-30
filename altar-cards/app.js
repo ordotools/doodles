@@ -36,7 +36,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const DEFAULTS = () => ({
   v: 1,
   paper: { side: 'letter', center: 'tabloid', color: '#f1e7cf', height: 10, sideW: 8, centerW: 13, shape: 'square' },
-  border: { seed: 11, richness: 0.8, palette: 'chromolith', width: 1, center: 'single', divider: 'band' },
+  border: { seed: 11, richness: 0.8, palette: 'chromolith', width: 1, center: 'single', divider: 'band', origin: 'generated', name: '', spec: genBorder(11, 0.8) },
   type: { body: 'Old Standard TT', title: 'UnifrakturMaguntia', rubric: 'Zilla Slab', dcFont: 'Uncial Antiqua', dcStyle: 'illuminated', dcLines: 3, size: 12, leading: 1.28, tracking: 0, wordSpacing: 0, justify: true, hyphens: true, cross: '✠' },
   age: { wear: 0, toning: 0.2, foxing: 0 },
   frame: 'cresting',
@@ -46,7 +46,7 @@ const DEFAULTS = () => ({
 // Everything loaded from storage or a file passes through here: unknown values fall back to defaults.
 const ENUMS = {
   'paper.side': Object.keys(PAPERS), 'paper.center': Object.keys(PAPERS), 'paper.shape': SHAPES.map(x => x[0]),
-  'border.palette': Object.keys(PALETTES), 'border.center': ['single', 'triple'], 'border.divider': ['band', 'rule', 'gap'], 'type.body': FONTS.body, 'type.title': FONTS.title, 'type.rubric': FONTS.rubric,
+  'border.palette': Object.keys(PALETTES), 'border.center': ['single', 'triple'], 'border.divider': ['band', 'rule', 'gap'], 'border.origin': ['generated', 'custom', 'saved', 'builtin'], 'type.body': FONTS.body, 'type.title': FONTS.title, 'type.rubric': FONTS.rubric,
   'type.dcFont': FONTS.dc, 'type.dcStyle': DC_STYLES.map(x => x[0]), 'type.cross': ['✠', '†'], frame: FRAMES.map(x => x[0]),
 };
 const RANGES = {
@@ -70,6 +70,11 @@ function sanitize(raw) {
   for (const [k, [lo, hi]] of Object.entries(RANGES)) { const v = getK(s, k); if (typeof v === 'number' && isFinite(v)) setK(d, k, clamp(v, lo, hi)); }
   for (const k of ['type.justify', 'type.hyphens']) { const v = getK(s, k); if (typeof v === 'boolean') setK(d, k, v); }
   if (/^#[0-9a-f]{6}$/i.test(getK(s, 'paper.color'))) d.paper.color = s.paper.color.toLowerCase();
+  const rb = s.border && typeof s.border === 'object' ? s.border : {};
+  if (typeof rb.name === 'string') d.border.name = rb.name.slice(0, 60);
+  // sets saved before borders became specs carry only a seed and richness: generate their spec once
+  if (rb.spec && typeof rb.spec === 'object') d.border.spec = Border.cleanSpec(rb.spec);
+  else { d.border.spec = genBorder(d.border.seed, d.border.richness); d.border.origin = 'generated'; }
   if (Array.isArray(s.sheets) && s.sheets.length === d.sheets.length) {
     d.sheets.forEach((def, i) => {
       const ps = s.sheets[i] && s.sheets[i].panels;
@@ -174,10 +179,10 @@ function render(opt = {}) {
   G = geometry();
   applyVars();
   const pal = PALETTES[state.border.palette];
-  const spec = { ...genBorder(state.border.seed, state.border.richness), width: state.border.width };
+  const spec = state.border.spec;
   stage.innerHTML = G.sheets.map((s, si) => sheetHTML(s, si, spec, pal)).join('');
   const key = JSON.stringify([state.paper.side, state.paper.center, state.paper.height, state.paper.sideW, state.paper.centerW, state.paper.shape,
-    state.border.seed, state.border.richness, state.border.width, state.border.center, state.border.divider, state.type, state.sheets, fontsTick]);
+    state.border.spec, state.border.width, state.border.center, state.border.divider, state.type, state.sheets, fontsTick]);
   if (key !== layoutPrev) { fitAll(); layoutPrev = key; } else applyFit();
   pageCSS();
   layoutStage();
@@ -227,8 +232,8 @@ function sheetHTML(s, si, spec, pal) {
   let deco = '', boxes;
   if (single(s)) {
     // one frame round the whole card; the columns sit inside it, split by a narrow band, a line, or a gap
-    const o = memo(borderCache, JSON.stringify([spec, state.border.palette, 'square', fw, fh, u]), () => borderSVG(spec, pal, 'square', fw, fh, u));
-    const div = Border.dividerSVG(spec, pal, state.border.divider, u), y = o.inset, h = fh - 2 * o.inset - o.bottom;
+    const o = memo(borderCache, JSON.stringify([spec, state.border.palette, 'square', fw, fh, u, state.border.width]), () => borderSVG(spec, pal, 'square', fw, fh, u, state.border.width));
+    const div = Border.dividerSVG(spec, pal, state.border.divider, u, state.border.width), y = o.inset, h = fh - 2 * o.inset - o.bottom;
     const inner = fw - 2 * o.inset - (s.panels.length - 1) * div.w, total = s.panels.reduce((a, g) => a + g.w, 0);
     let x = o.inset;
     boxes = s.panels.map((g, i) => {
@@ -241,7 +246,7 @@ function sheetHTML(s, si, spec, pal) {
     boxes = boxes.map(b => ({ ...b, svg: Art.columnArch(state.paper.shape, b.W, b.H, u, pal), ins: 0.04 * u, bottom: 0 }));
   } else {
     boxes = s.panels.map(g => {
-      const W = g.w * PX, b = memo(borderCache, JSON.stringify([spec, state.border.palette, state.paper.shape, W, fh, u]), () => borderSVG(spec, pal, state.paper.shape, W, fh, u));
+      const W = g.w * PX, b = memo(borderCache, JSON.stringify([spec, state.border.palette, state.paper.shape, W, fh, u, state.border.width]), () => borderSVG(spec, pal, state.paper.shape, W, fh, u, state.border.width));
       return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, ins: b.inset + 0.04 * u, bottom: b.bottom };
     });
   }
@@ -712,6 +717,7 @@ function onControl(e) {
   }
   setK(state, k, el.type === 'checkbox' ? el.checked : el.type === 'range' || el.type === 'number' ? +el.value : el.value);
   if (SIZE_KEYS.includes(k)) resized();
+  if (k === 'border.richness' && state.border.origin === 'generated') state.border.spec = genBorder(state.border.seed, state.border.richness);
   if (k === 'border.palette' || k === 'type.dcFont') { dcTiles(); syncControls(); }
   if (k === 'paper.color' || k === 'border.center') syncControls();
   outputs();
@@ -892,7 +898,13 @@ $('#jsonFile').addEventListener('change', async e => {
     toast('That file is not a saved Cartagloria set.');
   }
 });
-$('#shuffle').addEventListener('click', () => { state.border.seed = Math.floor(Math.random() * 2 ** 31); commit(); render(); });
+$('#shuffle').addEventListener('click', () => {
+  const b = state.border;
+  b.seed = Math.floor(Math.random() * 2 ** 31);
+  Object.assign(b, { spec: genBorder(b.seed, b.richness), origin: 'generated', name: '' });
+  commit();
+  render();
+});
 $('#reset').addEventListener('click', () => { state = DEFAULTS(); sel = null; commit(); refreshAll(); toast('Started over. Undo brings your set back.'); });
 $('#zoom').addEventListener('input', e => { const r = wrap.getBoundingClientRect(); zoomAt(+e.target.value, r.left + r.width / 2, r.top + r.height / 2); });
 $('#zoomFit').addEventListener('click', () => { zoom = 0; layoutStage(); });

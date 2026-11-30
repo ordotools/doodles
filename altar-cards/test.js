@@ -40,7 +40,7 @@ assert.ok(B.genBorder(1, 0).bands.length === 1);
 
 // single-frame center card: every divider has a width and draws inside its strip
 for (const k of ['band', 'rule', 'gap']) {
-  const dv = B.dividerSVG({ ...b1, width: 1 }, A.PALETTES.chromolith, k, 300);
+  const dv = B.dividerSVG(b1, A.PALETTES.chromolith, k, 300, 1);
   assert.ok(dv.w > 0 && typeof dv.draw(10, 10, 400) === 'string', k);
 }
 assert.strictEqual(A.columnArch('square', 200, 500, 300, A.PALETTES.chromolith), '');
@@ -60,4 +60,16 @@ assert.ok(Math.abs(last.x + last.w - 12.5) < 1e-9);
 assert.ok(Math.abs(cols[1].w / cols[0].w - 1.15) < 1e-9 && cols[0].w === cols[2].w);
 assert.strictEqual(A.eighth(8.06), 8);
 assert.strictEqual(A.eighth(8.07), 8.125);
+// border spec: sanitized, versioned, the generator's output is already clean
+const ds = B.defaultSpec();
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(ds))), ds);           // clean is idempotent
+const bad = B.cleanSpec({ v: 1, bands: Array(500).fill({ el: 'lava', w: NaN, bg: '#ff0000', fg: 'x' }), fx: { grain: 9 }, pieces: 'no' });
+assert.ok(bad.bands.length >= 1 && bad.bands.length <= 6);
+assert.ok(bad.bands.every(b => B.ELEMENTS.includes(b.el) && b.w >= 0.012 && b.w <= 0.09 && Number.isInteger(b.bg)));
+assert.strictEqual(bad.fx.grain, 1);
+assert.deepStrictEqual(bad.pieces, []);
+assert.deepStrictEqual(B.cleanSpec(null), ds);
+assert.deepStrictEqual(B.genBorder(42, 0.9), B.genBorder(42, 0.9));
+assert.deepStrictEqual(B.cleanSpec(B.genBorder(7, 0.6)), B.genBorder(7, 0.6));    // generator output is already clean
+assert.strictEqual(B.col(A.PALETTES.gothic, 5), A.PALETTES.gothic.gold);
 console.log('ok');

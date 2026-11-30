@@ -3,7 +3,50 @@
   'use strict';
   const Art = root.Art || require('./art.js');
   const { f, rng, topY, outlinePts, pathD, along } = Art;
-  const col = (pal, i) => (i < 0 ? 'none' : i === 9 ? '#fff' : pal.colors[i]);
+  // Colour slots: 0-4 palette colours, 5 gold, 9 paper, -1 none.
+  const col = (pal, i) => (i < 0 ? 'none' : i === 9 ? '#fff' : i === 5 ? pal.gold : pal.colors[i]);
+
+  // ---------- The spec: a border is plain JSON, and everything loaded passes through cleanSpec ----------
+  const ELEMENTS = ['plain', 'dots', 'beads', 'florets', 'rosette', 'meander', 'chevron', 'twist', 'vine', 'laurel', 'checker', 'scallop', 'rope', 'plait', 'scroll'];
+  const PATH_ELEMENTS = ['rope', 'plait', 'scroll'];
+  const GROUNDS = ['flat', 'diamond', 'dots'], CURVES = ['straight', 'wave', 'swag'];
+  const CORNERS = ['block', 'boss', 'rosette', 'capitals', 'none'], KINDS = ['boss', 'rosette', 'medallion', 'cartouche'], PLACES = ['sides', 'top', 'bottom'];
+  const FX = ['keyline', 'shade', 'shadow', 'wobble', 'grain'];
+  const BAND = { el: 'plain', w: 0.03, bg: 0, fg: 1, fg2: 2, ground: 'flat', curve: 'straight', period: 3, amp: 0, size: 0.6, density: 0.5, seed: 0 };
+  const band = o => ({ ...BAND, ...o });
+  const defaultSpec = () => ({
+    v: 1, palette: 'chromolith',
+    fx: { keyline: 1, shade: 0.8, shadow: 0.7, wobble: 0.35, grain: 0.35 },
+    bands: [band({ el: 'dots', w: 0.022, bg: 3, fg: 4, fg2: 2, seed: 1 }), band({ el: 'meander', w: 0.05, bg: 0, fg: 4, fg2: 2, seed: 2 }), band({ el: 'beads', w: 0.022, bg: 2, fg: 4, fg2: 3, seed: 3 })],
+    corner: 'block', pieces: [], frieze: null,
+  });
+  const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  const one = (v, list, d) => (list.includes(v) ? v : d);
+  const slot = (v, d, none) => (Number.isInteger(v) && ((v >= 0 && v <= 5) || v === 9 || (none && v === -1)) ? v : d);
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  function cleanBand(raw) {
+    const b = obj(raw);
+    if (!b || !ELEMENTS.includes(b.el)) return band();
+    return {
+      el: b.el, w: num(b.w, 0.012, 0.09, BAND.w), bg: slot(b.bg, BAND.bg, true), fg: slot(b.fg, BAND.fg), fg2: slot(b.fg2, BAND.fg2),
+      ground: one(b.ground, GROUNDS, 'flat'), curve: one(b.curve, CURVES, 'straight'), period: num(b.period, 1.5, 8, BAND.period),
+      amp: num(b.amp, 0, 0.35, BAND.amp), size: num(b.size, 0.3, 1, BAND.size), density: num(b.density, 0, 1, BAND.density),
+      seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)),
+    };
+  }
+  function cleanSpec(raw) {
+    const d = defaultSpec(), s = obj(raw);
+    if (!s) return d;
+    const fx = obj(s.fx) || {}, pieces = Array.isArray(s.pieces) ? s.pieces : [], z = obj(s.frieze);
+    return {
+      v: 1, palette: one(s.palette, Object.keys(Art.PALETTES), d.palette),
+      fx: Object.fromEntries(FX.map(k => [k, num(fx[k], 0, 1, d.fx[k])])),
+      bands: Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands,
+      corner: one(s.corner, CORNERS, 'block'),
+      pieces: pieces.slice(0, 6).filter(obj).map(p => ({ kind: one(p.kind, KINDS, 'boss'), at: one(p.at, PLACES, 'sides'), size: num(p.size, 0.3, 1, 0.6), rot: num(p.rot, -180, 180, 0) })),
+      frieze: z ? { el: one(z.el, ELEMENTS, 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
+    };
+  }
 
   // ---------- Band motifs: draw(L along, w across, colors, index) centred at origin ----------
   const P = (L, w) => (u, v) => `${f(-L / 2 + u * L)},${f(-w / 2 + v * w)}`;
@@ -60,11 +103,13 @@
       if (b.bg < 0 && b.fg === 4) b.fg = 3;
       if (b.motif === 'plain' && b.bg < 0) b.bg = k[0];
     }
-    const k = roles();
+    const k = roles(), rs = rng(seed ^ 0x5eed);
+    const capitals = richness > 0.35 && r() < 0.8;
+    const frieze = richness > 0.5 && r() < 0.7 ? { el: pick(['rosette', 'rosette', 'florets']), bg: k[0] === 4 ? 3 : k[0], fg: k[1], fg2: k[2] } : null;
     return {
-      bands,
-      capitals: richness > 0.35 && r() < 0.8,
-      frieze: richness > 0.5 && r() < 0.7 ? { motif: pick(['rosette', 'rosette', 'florets']), bg: k[0] === 4 ? 3 : k[0], fg: k[1], fg2: k[2] } : null,
+      v: 1, palette: 'chromolith', fx: { keyline: 0, shade: 0, shadow: 0, wobble: 0, grain: 0 },
+      bands: bands.map(b => band({ el: b.motif, w: b.w, bg: b.bg, fg: b.fg, fg2: b.fg2, seed: Math.floor(rs() * 2 ** 31) })),
+      corner: capitals ? 'capitals' : 'block', pieces: [], frieze,
     };
   }
 
@@ -80,15 +125,15 @@
   }
 
   // Returns { svg, inset (outer edge to inner rule), bottom (extra frieze height) } in px.
-  function borderSVG(spec, pal, shape, W, H, u) {
+  function borderSVG(spec, pal, shape, W, H, u, width = 1) {
     const m0 = 0.03 * u, rw = Math.max(0.5, 0.0024 * u), ring = d => pathD(outlinePts(shape, W, H, d));
-    const caps = spec.capitals && shape !== 'square';
+    const caps = spec.corner === 'capitals' && shape !== 'square';
     let d = m0, s = '';
     const rules = [];
     for (const b of spec.bands) {
-      const w = b.w * u * spec.width, c = { bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2) };
+      const w = b.w * u * width, c = { bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2) };
       if (c.bg !== 'none') s += `<path d="${ring(d)}${ring(d + w)}" fill="${c.bg}" fill-rule="evenodd"/>`;
-      s += motifRing(shape, W, H, d + w / 2, w, b.motif, c, caps);
+      s += motifRing(shape, W, H, d + w / 2, w, b.el, c, caps);
       rules.push(d);
       d += w;
     }
@@ -104,8 +149,8 @@
     let fb = 0;
     if (spec.frieze) {
       const z = spec.frieze;
-      fb = 0.075 * u * spec.width;
-      const x0 = B, x1 = W - B, y0 = H - B - fb, M = MOTIFS[z.motif] || MOTIFS.rosette, w = fb * 0.86;
+      fb = 0.075 * u * width;
+      const x0 = B, x1 = W - B, y0 = H - B - fb, M = MOTIFS[z.el] || MOTIFS.rosette, w = fb * 0.86;
       const c = { bg: col(pal, z.bg), fg: col(pal, z.fg), fg2: col(pal, z.fg2) };
       s += `<rect x="${f(x0)}" y="${f(y0)}" width="${f(x1 - x0)}" height="${f(fb)}" fill="${c.bg}"/>`;
       s += along([[x0, y0 + fb / 2], [x1, y0 + fb / 2]], M.tile * w, 0, (L, i) => M.draw(L, w, c, i));
@@ -116,19 +161,19 @@
 
   // What separates the columns of a single-frame center card: { w, draw(x, y, h) }.
   // 'band' reuses the border's innermost (narrowest) band, so it always matches the frame.
-  function dividerSVG(spec, pal, kind, u) {
+  function dividerSVG(spec, pal, kind, u, width = 1) {
     const rw = Math.max(0.5, 0.0024 * u), line = (x, y, h) => `<path d="M${f(x)},${f(y)}v${f(h)}" stroke="${pal.rule}" stroke-width="${f(rw)}"/>`;
     if (kind === 'gap') return { w: 0.03 * u, draw: () => '' };
     if (kind === 'rule') { const w = 0.02 * u; return { w, draw: (x, y, h) => line(x + w * 0.35, y, h) + line(x + w * 0.65, y, h) }; }
-    const b = spec.bands[spec.bands.length - 1], w = Math.min(Math.max(b.w, 0.022), 0.032) * u * spec.width;
-    const c = { bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2) }, M = MOTIFS[b.motif] || MOTIFS.plain;
+    const b = spec.bands[spec.bands.length - 1], w = Math.min(Math.max(b.w, 0.022), 0.032) * u * width;
+    const c = { bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2) }, M = MOTIFS[b.el] || MOTIFS.plain;
     return {
       w, draw: (x, y, h) => (c.bg !== 'none' ? `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${c.bg}"/>` : '') +
         along([[x + w / 2, y], [x + w / 2, y + h]], M.tile * w, w / 2, (L, i) => M.draw(L, w, c, i)) + line(x, y, h) + line(x + w, y, h),
     };
   }
 
-  const API = { MOTIFS, col, genBorder, borderSVG, dividerSVG };
+  const API = { MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
