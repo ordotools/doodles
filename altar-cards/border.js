@@ -80,7 +80,86 @@
     if (use.dia) s += `<pattern id="${idp}-dia" width="${p}" height="${p}" patternUnits="userSpaceOnUse"><path d="M0,${f(p / 2)}L${f(p / 2)},0L${p},${f(p / 2)}L${f(p / 2)},${p}Z" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="${n(0.0017)}"/><circle cx="${f(p / 2)}" cy="${f(p / 2)}" r="${n(0.0023)}" fill="#fff" fill-opacity=".45"/>` +
       [[0, 0], [p, 0], [0, p], [p, p]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${n(0.0019)}" fill="#f1d58c"/>`).join('') + '</pattern>';
     if (use.dot) s += `<pattern id="${idp}-dot" width="${p}" height="${p}" patternUnits="userSpaceOnUse"><circle cx="${f(p / 4)}" cy="${f(p / 4)}" r="${n(0.0025)}" fill="#fff" fill-opacity=".4"/><circle cx="${f(p * 0.75)}" cy="${f(p * 0.75)}" r="${n(0.0025)}" fill="#000" fill-opacity=".22"/></pattern>`;
+    if (use.rope) s += ropeDefs(idp);
     if (use.hat) s += `<pattern id="${idp}-hat" width="${h}" height="${h}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0,0V${h}" stroke="#7a5717" stroke-opacity=".55" stroke-width="${n(0.0015)}"/></pattern>`;
+    return s;
+  }
+
+  // ---------- Colour helpers (hex <-> HSL) ----------
+  function toHsl(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+  }
+  function toHex(h, s, l) {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+    const rgb = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return '#' + rgb.map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  const lighten = (hex, dl) => { if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex; const [h, s, l] = toHsl(hex); return toHex(h, s, Math.min(1, Math.max(0, l + dl))); };
+
+  // ---------- Rope: rounded bars at 57deg stacked along a path. On bends the pieces become trapezoids. ----------
+  const ROPE = 57 * Math.PI / 180;
+  function ropePieces(pts, Wr) {
+    const sa = Math.sin(ROPE), ca = Math.cos(ROPE), T = Wr / (1.9 * sa + ca), h = 1.9 * T / 2, wk = walker(pts);
+    const n = Math.max(1, Math.round(wk.len / (T / sa))), step = wk.len / n;
+    const frame = s => { const [x, y, a] = wk.at(s), r = a * Math.PI / 180; return [x, y, Math.cos(r), Math.sin(r)]; };
+    const axis = (tx, ty) => [tx * ca - ty * sa, tx * sa + ty * ca];
+    const meet = (p, d, q, e) => { const den = d[0] * e[1] - d[1] * e[0], k = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den; return [p[0] + d[0] * k, p[1] + d[1] * k]; };
+    // the edge two neighbours share: through the path point between them, at the rope angle to the tangent there
+    const cuts = [];
+    for (let k = 0; k <= n; k++) { const [x, y, tx, ty] = frame(k * step); cuts.push([[x, y], axis(tx, ty)]); }
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const [x, y, tx, ty] = frame((k + 0.5) * step), D = axis(tx, ty), N = [-D[1], D[0]];
+      const top = [x - D[0] * h, y - D[1] * h], bot = [x + D[0] * h, y + D[1] * h], [qt, dt] = cuts[k], [ql, dl] = cuts[k + 1];
+      // at a swag's cusp the cut lines swing hard and a corner can fly off: fall back to the plain rectangle's corner there
+      const lim = 1.3 * Math.hypot(h, T / 2), keep = (q, end, side) => (Math.hypot(q[0] - x, q[1] - y) <= lim ? q : [end[0] + N[0] * side * T / 2, end[1] + N[1] * side * T / 2]);
+      out.push({ UT: keep(meet(qt, dt, top, N), top, 1), UL: keep(meet(ql, dl, top, N), top, -1), DL: keep(meet(ql, dl, bot, N), bot, -1), DT: keep(meet(qt, dt, bot, N), bot, 1), c: [x, y], ang: Math.atan2(D[1], D[0]) * 180 / Math.PI });
+    }
+    return out;
+  }
+  // Each piece is drawn in its own frame, so two shared bounding-box gradients shade every piece:
+  // rx along it (dark where it tucks under), ry across it (lit leading edge).
+  const ropeDefs = idp => `<linearGradient id="${idp}-rx"><stop offset="0" stop-color="#2a1a06" stop-opacity=".5"/><stop offset=".3" stop-color="#2a1a06" stop-opacity="0"/><stop offset=".72" stop-color="#2a1a06" stop-opacity="0"/><stop offset="1" stop-color="#2a1a06" stop-opacity=".45"/></linearGradient>` +
+    `<linearGradient id="${idp}-ry" x2="0" y2="1"><stop offset=".1" stop-color="#fff4cc" stop-opacity=".65"/><stop offset=".45" stop-color="#fff4cc" stop-opacity="0"/><stop offset=".68" stop-color="#3a2405" stop-opacity="0"/><stop offset="1" stop-color="#3a2405" stop-opacity=".5"/></linearGradient>`;
+  function ropeSVG(pts, Wr, colors, fx, u, idp = 'b0', seed = 0) {
+    const r = rng(seed), ink = colors.ink || '#2a2521', tones = [colors.fg, lighten(colors.fg, 0.04), lighten(colors.fg, -0.04)];
+    const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], P2 = a => `${f(a[0])},${f(a[1])}`;
+    const round = (U, V, W) => { const p1 = lerp(V, U, 0.75), p2 = lerp(V, W, 0.39), c1 = lerp(p1, V, 0.55), c2 = lerp(p2, V, 0.55); return `L${P2(p1)}C${P2(c1)} ${P2(c2)} ${P2(p2)}`; };
+    let s = '';
+    for (const p of ropePieces(pts, Wr)) {
+      const t = -p.ang * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
+      const loc = ([x, y]) => { const dx = x - p.c[0], dy = y - p.c[1]; return [dx * ct - dy * st, dx * st + dy * ct]; };
+      const [UT, UL, DL, DT] = [p.UT, p.UL, p.DL, p.DT].map(loc), d = `M${P2(UT)}${round(UT, UL, DL)}L${P2(DL)}${round(DL, DT, UT)}Z`;
+      const el = a => `<path d="${d}" ${a}/>`;
+      s += `<g transform="translate(${f(p.c[0])} ${f(p.c[1])}) rotate(${f(p.ang)})">${el(`fill="${tones[Math.floor(r() * 3)]}"`)}` +
+        (fx.shade > 0 ? el(`fill="url(#${idp}-ry)" opacity="${f(fx.shade)}"`) + el(`fill="url(#${idp}-rx)" opacity="${f(fx.shade)}"`) : '') +
+        (fx.keyline > 0 ? el(`fill="none" stroke="${ink}" stroke-width="${f(0.0024 * u * fx.keyline)}" stroke-linejoin="round"`) : '') + '</g>';
+    }
+    return s;
+  }
+  // Points where a swag's loops meet (its studs), on the outer side of a side.
+  function cusps(seg, period, amp) {
+    const wk = walker(seg), n = Math.max(1, Math.round(wk.len / period)), out = [];
+    for (let k = 0; k <= n; k++) { const [x, y, a] = wk.at(wk.len * k / n), r = a * Math.PI / 180; out.push([x + Math.sin(r) * amp, y - Math.cos(r) * amp]); }
+    return out;
+  }
+  // A band whose element follows a path along each side (rope, plait, scrolling vine).
+  function pathBand(b, shape, W, H, c, w, colors, Q) {
+    const { fx, u, idp } = Q.cx;
+    let s = '';
+    for (const side of sides(shape, W, H, c)) {
+      const pts = pathAlong(side, b.curve, b.period * w, b.amp * w);
+      if (b.el === 'rope') {
+        const Wr = w * b.size;
+        s += ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
+        if (b.curve === 'swag') for (const [x, y] of cusps(side, b.period * w, b.amp * w)) {
+          s += Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Wr * 0.55)}" ${a}/>`, colors.fg2, shine) + Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Wr * 0.22)}" ${a}/>`, colors.gold, shine);
+        }
+      }
+    }
     return s;
   }
 
@@ -182,7 +261,7 @@
     return o;
   }
 
-  const colorsOf = (pal, b) => ({ bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2), ink: pal.ink });
+  const colorsOf = (pal, b) => ({ bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2), ink: pal.ink, gold: pal.gold });
   // A band's ground: flat colour, a pattern over it, and gilt when the ground is gold (slot 5). top/bot: its edge lines.
   function groundSVG(b, pal, area, top, bot, idp, u, use) {
     if (b.bg < 0) return '';
@@ -207,7 +286,9 @@
     for (const b of spec.bands) {
       const w = b.w * u * width;
       s += groundSVG(b, pal, ring(d) + ring(d + w), ring(d + e), ring(d + w - e), idp, u, use);
-      s += `<g${S}>${motifRing(shape, W, H, d + w / 2, w, b.el, colorsOf(pal, b), caps, Q)}</g>`;
+      const c = colorsOf(pal, b);
+      if (b.el === 'rope') use.rope = true;
+      s += `<g${S}>${PATH_ELEMENTS.includes(b.el) ? pathBand(b, shape, W, H, d + w / 2, w, c, Q) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, caps, Q)}</g>`;
       rules.push(d);
       d += w;
     }
@@ -261,7 +342,7 @@
     };
   }
 
-  const API = { sides, pathAlong, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
+  const API = { sides, pathAlong, ropePieces, ropeSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

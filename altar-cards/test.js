@@ -97,4 +97,15 @@ assert.ok(B.borderSVG(gilt, pal, 'square', 700, 900, 300).svg.includes('-hat)'),
 const ids = s => [...s.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
 const s2 = B.borderSVG(on, pal, 'square', 300, 900, 300).svg;
 assert.ok(ids(s1).length > 3 && ids(s1).every(i => !ids(s2).includes(i)));
+// rope: trapezoid pieces that share their cut lines with their neighbours, even on bends
+const wave = B.pathAlong([[0, 50], [600, 50]], 'wave', 120, 10), Wr = 14, rp = B.ropePieces(wave, Wr);
+assert.ok(rp.length > 20);
+const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+for (let k = 0; k + 1 < rp.length; k++) {                     // neighbours share one cut line, even on bends
+  const p = rp[k], q = rp[k + 1];
+  assert.ok(Math.abs(cross(p.UL, p.DL, q.UT)) < 1e-6 * Wr * Wr && Math.abs(cross(p.UL, p.DL, q.DT)) < 1e-6 * Wr * Wr, 'shared edge ' + k);
+}
+assert.ok(rp.every(p => [p.UT, p.UL, p.DL, p.DT].every(([, y]) => Math.abs(y - 50) <= 10 + Wr)), 'rope stays in its band');
+const sw = B.ropePieces(B.pathAlong([[0, 50], [600, 50]], 'swag', 110, 10), Wr);   // no spikes at the swag's cusps
+assert.ok(sw.every(p => [p.UT, p.UL, p.DL, p.DT].every(q => Math.hypot(q[0] - p.c[0], q[1] - p.c[1]) <= 0.7 * Wr)), 'swag pieces stay compact');
 console.log('ok');
