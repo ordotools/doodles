@@ -84,4 +84,17 @@ const w = B.pathAlong(seg, 'wave', 130, 8), crossings = w.slice(1).filter((q, i)
 assert.ok(crossings >= 8 && crossings <= 10);                              // 600/130 → 5 whole waves: 9 sign changes, plus leaving the start
 assert.strictEqual(B.pathAlong([[0, 0], [40, 0]], 'wave', 130, 8).length > 2, true); // short side still gets a whole wave
 assert.strictEqual(B.sides('pointed', 300, 500, 20).length, 4);
+// painted effects: filters only when used, keylines in ink, gilt grounds, ids unique per instance
+const pal = A.PALETTES.chromolith, off = { ...ds, fx: { keyline: 0, shade: 0, shadow: 0, wobble: 0, grain: 0 } };
+const on = { ...ds, fx: { keyline: 1, shade: 1, shadow: 1, wobble: 1, grain: 1 } };
+const s0 = B.borderSVG(off, pal, 'square', 700, 900, 300).svg, s1 = B.borderSVG(on, pal, 'square', 700, 900, 300).svg;
+assert.ok(!/<filter/.test(s0), 'no filters when every effect is off');
+for (const k of ['-ds"', '-ds2"', '-wb"', '-gr"']) assert.ok(s1.includes(k), 'defines ' + k);
+assert.ok((s1.match(/stroke="#2a2521"/g) || []).length > 20, 'keylines in ink colour');
+const gilt = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], bg: 5 }] });
+assert.ok(B.borderSVG(gilt, pal, 'square', 700, 900, 300).svg.includes('-hat)'), 'gold ground is gilt');
+// same spec at two sizes: ids exist and none are shared
+const ids = s => [...s.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+const s2 = B.borderSVG(on, pal, 'square', 300, 900, 300).svg;
+assert.ok(ids(s1).length > 3 && ids(s1).every(i => !ids(s2).includes(i)));
 console.log('ok');
