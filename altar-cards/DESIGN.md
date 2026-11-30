@@ -6,12 +6,16 @@ Read this before changing how the app or the cards look. It records the decision
 
 The user can change a lot, but can't make a set that looks bad or prints out of proportion. Each new control is a slider or a short list of good choices, never a free-form value. The app holds the limits.
 
+The one exception is card size. Cards get framed after printing, so the user types the exact cut size, or picks a common frame size from a menu, and the app chooses the paper.
+
 ## The cards (what gets printed)
 
-### Proportion
-- All three cards share **one height**: the largest that fits both chosen papers, with a 0.5 in margin. "Card size" can only shrink from there.
-- Side card width is `aspect × H`, and aspect is limited to 0.50–0.68.
-- The center card has columns in the ratio **1 : 1.15 : 1**. Its total width is the same in both modes (3.15u plus two gutters of 0.035H), so switching modes never changes paper fit.
+### Size and paper
+- The user sets exact cut sizes in 1/8 in steps: one **height** shared by all three cards, plus a side-card width and a center-card width. The default is 8 × 10 (side) and 13 × 10 (center), both common frame sizes.
+- Each card prints portrait or landscape to match its own shape, with at least 1/4 in of paper round it. If a card outgrows its paper, `paperFor` moves it to the smallest paper that fits, from the same family (US or A) when possible, and the app says so. It never moves to a smaller paper by itself. Sizes are capped at what Super B holds; widths give way first, since the height is shared.
+- The outer **1/4 in of every card stays blank** (`EDGE`), because a frame's lip or a mat covers it. The whole design is laid out in that inner face. A faint cut line backs up the crop marks, since a 1/4 in margin is too narrow for full marks.
+- The center card has columns in the ratio **1 : 1.15 : 1** with two gutters of 0.035H across its face, in both modes.
+- Ornament scales with `u = 0.5 × H`, so all three cards match.
 - Geometry is in inches at 96 px/in, which is why print scale is exact. Work in inches in `geometry()` and px everywhere after it.
 
 ### Center card modes (`border.center`)

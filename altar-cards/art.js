@@ -269,7 +269,7 @@
   const LEAF = `M0,0C-.22,-.18 -.3,-.42 -.14,-.66C-.07,-.78 0,-.84 0,-1C0,-.84 .07,-.78 .14,-.66C.3,-.42 .22,-.18 0,0Z`;
   const CURL = s => `M${f(-.05 * s)},${f(-.12)}C${f(-.4 * s)},-.14 ${f(-.62 * s)},-.4 ${f(-.5 * s)},-.6C${f(-.42 * s)},-.72 ${f(-.24 * s)},-.7 ${f(-.27 * s)},-.56C${f(-.36 * s)},-.6 ${f(-.42 * s)},-.46 ${f(-.3 * s)},-.4C${f(-.2 * s)},-.32 ${f(-.1 * s)},-.3 ${f(-.04 * s)},-.3Z`;
 
-  // panels: [{x, w, h}] in card px. Returns { svg, pad, clip } where clip is the union of openings.
+  // panels: [{x, y?, w, h}] in card px. Returns { svg, pad, clip } where clip is the union of openings.
   function frameSVG(style, cardW, cardH, panels, shape, u) {
     const F = FRAMES[style];
     if (!F) return { svg: '', pad: 0, clip: '' };
@@ -283,7 +283,7 @@
     let feet = '', body = '', crest = '', clip = '';
     const fr = 0.06 * u, fy = cardH - o + m + fr * 0.55;
     for (const t of [0.14, 0.86]) feet += `<circle cx="${f(cardW * t)}" cy="${f(fy)}" r="${f(fr)}" fill="url(#${id}-b)"/>`;
-    const T = (p, pts) => pts.map(([x, y]) => [x + p.x, y]);
+    const T = (p, pts) => pts.map(([x, y]) => [x + p.x, y + (p.y || 0)]);
     // spandrels between neighbouring arches
     for (let i = 0; i < panels.length - 1; i++) {
       const a = panels[i], b = panels[i + 1];
@@ -317,7 +317,32 @@
     };
   }
 
-  const API = { PALETTES, MOTIFS, rng, hash, topY, outlinePts, pathD, lineD, genBorder, borderSVG, dividerSVG, columnArch, archCarve, dropCap, frameSVG };
+  // ---------- paper and card sizes (inches) ----------
+  // [name, short side, long side]. Every card keeps MARGIN of paper round it.
+  const PAPERS = {
+    letter: ['Letter', 8.5, 11], legal: ['Legal', 8.5, 14], tabloid: ['Tabloid', 11, 17], superb: ['Super B', 13, 19],
+    a4: ['A4', 8.27, 11.69], a3: ['A3', 11.69, 16.54],
+  };
+  const MARGIN = 0.25;
+  const fits = (k, w, h) => Math.max(w, h) <= PAPERS[k][2] - 2 * MARGIN && Math.min(w, h) <= PAPERS[k][1] - 2 * MARGIN;
+  // The chosen paper if the card fits on it, else the smallest that fits, from the same family (US or A) when one does.
+  function paperFor(cur, w, h) {
+    if (fits(cur, w, h)) return cur;
+    const area = k => PAPERS[k][1] * PAPERS[k][2], iso = k => k[0] === 'a';
+    const ok = Object.keys(PAPERS).filter(k => fits(k, w, h)).sort((a, b) => area(a) - area(b));
+    return ok.find(k => iso(k) === iso(cur)) || ok[0] || cur;
+  }
+  // Largest card any paper takes; sizes snap to 1/8 in.
+  const MAX_LONG = PAPERS.superb[2] - 2 * MARGIN, MAX_SHORT = PAPERS.superb[1] - 2 * MARGIN;
+  const eighth = v => Math.round(v * 8) / 8;
+  // Center card columns, 1 : 1.15 : 1 across width W with two gutters: [{ x, w }]
+  function columns(W, gut) {
+    const c = (W - 2 * gut) / 3.15;
+    let x = 0;
+    return [1, 1.15, 1].map(k => { const p = { x, w: c * k }; x += p.w + gut; return p; });
+  }
+
+  const API = { PALETTES, MOTIFS, PAPERS, MAX_LONG, MAX_SHORT, rng, hash, topY, outlinePts, pathD, lineD, genBorder, borderSVG, dividerSVG, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Art = API;
 })(this);

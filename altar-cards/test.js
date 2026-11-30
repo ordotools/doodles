@@ -42,4 +42,19 @@ for (const k of ['band', 'rule', 'gap']) {
 }
 assert.strictEqual(A.columnArch('square', 200, 500, 300, A.PALETTES.chromolith), '');
 assert.ok(A.columnArch('round', 200, 500, 300, A.PALETTES.chromolith).includes('<path'));
+// paper: keep the chosen paper while the card fits, else step up to the smallest that does, same family first
+assert.strictEqual(A.paperFor('letter', 8, 10), 'letter');      // default side card
+assert.strictEqual(A.paperFor('tabloid', 13, 10), 'tabloid');   // default center card, landscape
+assert.strictEqual(A.paperFor('letter', 13, 10), 'tabloid');    // too big: up, never sideways to Legal
+assert.strictEqual(A.paperFor('letter', 8.5, 11), 'tabloid');   // full-sheet size leaves no margin on Letter or Legal
+assert.strictEqual(A.paperFor('a4', 11, 15), 'a3');             // A sizes stay A sizes
+assert.strictEqual(A.paperFor('a4', 12, 17), 'superb');         // past A3, fall back to US
+assert.strictEqual(A.paperFor('superb', 8, 10), 'superb');      // never steps down on its own
+assert.ok(A.paperFor('letter', A.MAX_SHORT, A.MAX_LONG) === 'superb');
+// center columns fill the width exactly, middle one 1.15× the others
+const cols = A.columns(12.5, 0.35), last = cols[2];
+assert.ok(Math.abs(last.x + last.w - 12.5) < 1e-9);
+assert.ok(Math.abs(cols[1].w / cols[0].w - 1.15) < 1e-9 && cols[0].w === cols[2].w);
+assert.strictEqual(A.eighth(8.06), 8);
+assert.strictEqual(A.eighth(8.07), 8.125);
 console.log('ok');

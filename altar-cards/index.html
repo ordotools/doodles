@@ -29,18 +29,28 @@
 <main>
   <aside class="side" id="side">
     <details open>
-      <summary>Paper</summary>
-      <label class="row">Side cards <select data-k="paper.side" data-opts="papers"></select></label>
-      <label class="row">Center card <select data-k="paper.center" data-opts="papers"></select></label>
+      <summary>Size and paper</summary>
+      <p class="note">The size you cut the card to, width × height. All three cards share one height. The outer ¼ in stays blank for the frame or mat to cover.</p>
+      <div class="field"><span class="lbl">Side cards</span>
+        <div class="dims">
+          <input type="number" data-k="paper.sideW" min="3" max="18.5" step="0.125" aria-label="Side card width in inches"> ×
+          <input type="number" data-k="paper.height" min="3" max="18.5" step="0.125" aria-label="Card height in inches"> in
+          <select data-preset="side" aria-label="Side card frame sizes"></select>
+        </div>
+      </div>
+      <label class="row">Paper <select data-k="paper.side" data-opts="papers"></select></label>
+      <div class="field"><span class="lbl">Center card</span>
+        <div class="dims">
+          <input type="number" data-k="paper.centerW" min="3" max="18.5" step="0.125" aria-label="Center card width in inches"> ×
+          <input type="number" data-k="paper.height" min="3" max="18.5" step="0.125" aria-label="Card height in inches"> in
+          <select data-preset="center" aria-label="Center card frame sizes"></select>
+        </div>
+      </div>
+      <label class="row">Paper <select data-k="paper.center" data-opts="papers"></select></label>
       <div class="field">
         <span class="lbl">Paper colour <output id="paperName"></output></span>
         <div class="swatches" id="paperSw"></div>
       </div>
-      <label class="field"><span class="lbl">Card size <output id="sizeOut"></output></span>
-        <input type="range" data-k="paper.heightFrac" min="0.5" max="1" step="0.01"></label>
-      <label class="field"><span class="lbl">Proportion</span>
-        <input type="range" data-k="paper.aspect" min="0.5" max="0.68" step="0.005">
-        <span class="ends"><i>Slender</i><i>Broad</i></span></label>
       <div class="field"><span class="lbl">Shape</span><div class="tiles" id="shapeSw"></div></div>
     </details>
 

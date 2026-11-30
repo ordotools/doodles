@@ -53,6 +53,9 @@ summary::-webkit-details-marker { display: none; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 9px; }
 .row select { width: 168px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: #f7f8f5; }
 .field { display: block; margin-top: 11px; }
+.dims { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+.dims input { width: 58px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: #f7f8f5; font-variant-numeric: tabular-nums; }
+.dims select { flex: 1; min-width: 0; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: #f7f8f5; }
 .field[hidden] { display: none; }
 .lbl { display: flex; justify-content: space-between; color: var(--ink); }
 .lbl output { color: var(--mute); font-variant-numeric: tabular-nums; }
@@ -101,7 +104,7 @@ button.quiet { background: transparent; color: var(--mute); }
 
 .sheet { position: relative; flex: none; background-color: var(--paper); box-shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 12px 30px rgba(0, 0, 0, .28); }
 .sheet, #altar .card { background-image: var(--grain); }
-.card { position: absolute; }
+.card, .face { position: absolute; }
 .crop { position: absolute; inset: 0; pointer-events: none; }
 .meta { position: absolute; top: 100%; left: 0; right: 0; margin-top: 14px; color: #eef0ec; font-size: 26px; display: flex; gap: 14px; align-items: baseline; }
 .meta span { color: #c4c9c3; font-size: 22px; }

@@ -1,14 +1,17 @@
 'use strict';
-const { PALETTES, genBorder, borderSVG, archCarve, dropCap, frameSVG, topY, hash } = Art;
+const { PALETTES, PAPERS, genBorder, borderSVG, archCarve, dropCap, frameSVG, topY, hash, eighth } = Art;
 const $ = s => document.querySelector(s);
 const PX = 96, PT = 96 / 72;            // CSS px per inch, per point
 const KEY = 'cartagloria.v1', IMGKEY = 'cartagloria.images.v1';
 const f2 = n => +n.toFixed(2);
-const inch = v => v.toFixed(1);
+const EIGHTHS = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
+const inch = v => Math.floor(v) + EIGHTHS[Math.round(v % 1 * 8) % 8]; // sizes are whole eighths
+const EDGE = 0.25; // blank paper inside the cut, hidden under the frame's lip or the mat
 
-const PAPERS = {
-  letter: ['Letter', 8.5, 11], legal: ['Legal', 8.5, 14], tabloid: ['Tabloid', 11, 17], superb: ['Super B', 13, 19],
-  a4: ['A4', 8.27, 11.69], a3: ['A3', 11.69, 16.54],
+// Common frame sizes [w, h, frame that takes it with a mat]; picking one sets the card width and the shared height.
+const FRAME_SIZES = {
+  side: [[5, 7, '8 × 10'], [8, 10, '11 × 14'], [8.5, 11, '11 × 14'], [9, 12, '12 × 16'], [11, 14, '16 × 20']],
+  center: [[10, 8, '14 × 11'], [12, 9, '16 × 12'], [13, 10, '18 × 14'], [14, 11, '20 × 16'], [16, 12, '20 × 16']],
 };
 const PAPER_COLORS = [['Bright white', '#fbfbf7'], ['Natural', '#f4efe1'], ['Ivory', '#f1e7cf'], ['Cream', '#ecdcb8'], ['Parchment', '#e4cfa3'], ['Grey vellum', '#e4e2da']];
 const FONTS = {
@@ -31,7 +34,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const DEFAULTS = () => ({
   v: 1,
-  paper: { side: 'letter', center: 'tabloid', color: '#f1e7cf', heightFrac: 1, aspect: 0.6, shape: 'square' },
+  paper: { side: 'letter', center: 'tabloid', color: '#f1e7cf', height: 10, sideW: 8, centerW: 13, shape: 'square' },
   border: { seed: 11, richness: 0.8, palette: 'chromolith', width: 1, center: 'single', divider: 'band' },
   type: { body: 'Old Standard TT', title: 'UnifrakturMaguntia', rubric: 'Zilla Slab', dcFont: 'Uncial Antiqua', dcStyle: 'illuminated', dcLines: 3, size: 12, leading: 1.28, tracking: 0, wordSpacing: 0, justify: true, hyphens: true, cross: '✠' },
   age: { wear: 0, toning: 0.2, foxing: 0 },
@@ -46,7 +49,7 @@ const ENUMS = {
   'type.dcFont': FONTS.dc, 'type.dcStyle': DC_STYLES.map(x => x[0]), 'type.cross': ['✠', '†'], frame: FRAMES.map(x => x[0]),
 };
 const RANGES = {
-  'paper.heightFrac': [0.5, 1], 'paper.aspect': [0.5, 0.68], 'border.seed': [0, 2 ** 31], 'border.richness': [0, 1], 'border.width': [0.6, 1.5],
+  'paper.height': [3, Art.MAX_LONG], 'paper.sideW': [3, Art.MAX_LONG], 'paper.centerW': [3, Art.MAX_LONG], 'border.seed': [0, 2 ** 31], 'border.richness': [0, 1], 'border.width': [0.6, 1.5],
   'type.size': [7, 16], 'type.leading': [1.05, 1.6], 'type.tracking': [-0.03, 0.08], 'type.wordSpacing': [-0.08, 0.4], 'type.dcLines': [2, 5],
   'age.wear': [0, 1], 'age.toning': [0, 1], 'age.foxing': [0, 1],
 };
@@ -72,7 +75,22 @@ function sanitize(raw) {
       if (Array.isArray(ps) && ps.length === def.panels.length) def.panels = ps.map(p => ({ blocks: (p && Array.isArray(p.blocks) ? p.blocks : []).map(cleanBlock).filter(Boolean) }));
     });
   }
+  fitSize(d.paper);
   return d;
+}
+// Snap sizes to 1/8 in, keep every card printable on some paper (widths give way, since the height is shared),
+// and move a card up to larger paper when it outgrows its own. Returns the card kinds whose paper changed.
+function fitSize(P) {
+  P.height = eighth(clamp(P.height, 3, Art.MAX_LONG));
+  const moved = [];
+  for (const k of ['side', 'center']) {
+    const wk = k + 'W';
+    P[wk] = eighth(clamp(P[wk], 3, Art.MAX_LONG));
+    if (Math.min(P[wk], P.height) > Art.MAX_SHORT) P[wk] = Art.MAX_SHORT;
+    const p = Art.paperFor(P[k], P[wk], P.height);
+    if (p !== P[k]) { P[k] = p; moved.push(k); }
+  }
+  return moved;
 }
 function cleanImages(raw) {
   const out = {};
@@ -123,17 +141,15 @@ function persist() {
 }
 
 // ---------- geometry (inches) ----------
-// All cards share one height, so the set stays in proportion; the height is the largest that fits both papers.
+// The user sets each card's exact cut size; all cards share one height. The design sits EDGE inside the cut,
+// so panels are measured from that inner box. u is the unit that ornament and spacing scale with.
 function geometry(st = state) {
-  const P = st.paper, side = PAPERS[P.side], cen = PAPERS[P.center], a = P.aspect, M = 0.5, g = 0.035;
-  const maxH = Math.min(side[2] - M, (side[1] - M) / a, cen[1] - M, (cen[2] - M) / (3.15 * a + 2 * g));
-  const H = maxH * P.heightFrac, u = a * H, gut = g * H;
+  const P = st.paper, H = P.height, u = 0.5 * H, ih = H - 2 * EDGE;
   const sheets = st.sheets.map(data => {
-    const center = data.panels.length > 1, paper = center ? cen : side;
-    const widths = data.panels.map((_, i) => (data.panels.length === 3 && i === 1 ? u * 1.15 : u));
-    let x = 0;
-    const panels = widths.map(w => { const p = { x, w, h: H }; x += w + gut; return p; });
-    return { data, panels, page: center ? 'center' : 'side', paperName: paper[0], pageW: center ? paper[2] : paper[1], pageH: center ? paper[1] : paper[2], cardW: x - gut, cardH: H };
+    const center = data.panels.length > 1, W = center ? P.centerW : P.sideW, paper = PAPERS[center ? P.center : P.side], land = W > H;
+    const cols = center ? Art.columns(W - 2 * EDGE, 0.035 * H) : [{ x: 0, w: W - 2 * EDGE }];
+    return { data, panels: cols.map(c => ({ ...c, h: ih })), page: center ? 'center' : 'side', paperName: paper[0], land,
+      pageW: land ? paper[2] : paper[1], pageH: land ? paper[1] : paper[2], cardW: W, cardH: H };
   });
   return { H, u, sheets };
 }
@@ -159,7 +175,7 @@ function render(opt = {}) {
   const pal = PALETTES[state.border.palette];
   const spec = { ...genBorder(state.border.seed, state.border.richness), width: state.border.width };
   stage.innerHTML = G.sheets.map((s, si) => sheetHTML(s, si, spec, pal)).join('');
-  const key = JSON.stringify([state.paper.side, state.paper.center, state.paper.heightFrac, state.paper.aspect, state.paper.shape,
+  const key = JSON.stringify([state.paper.side, state.paper.center, state.paper.height, state.paper.sideW, state.paper.centerW, state.paper.shape,
     state.border.seed, state.border.richness, state.border.width, state.border.center, state.border.divider, state.type, state.sheets, fontsTick]);
   if (key !== layoutPrev) { fitAll(); layoutPrev = key; } else applyFit();
   pageCSS();
@@ -206,13 +222,13 @@ const TONE = `<svg class="tone" width="100%" height="100%" aria-hidden="true"><d
 
 function sheetHTML(s, si, spec, pal) {
   const pw = s.pageW * PX, ph = s.pageH * PX, cw = s.cardW * PX, ch = s.cardH * PX, cx = (pw - cw) / 2, cy = (ph - ch) / 2;
-  const u = G.u * PX;
+  const u = G.u * PX, e = EDGE * PX, fw = cw - 2 * e, fh = ch - 2 * e; // fw × fh: the face the design fills
   let deco = '', boxes;
   if (single(s)) {
     // one frame round the whole card; the columns sit inside it, split by a narrow band, a line, or a gap
-    const o = memo(borderCache, JSON.stringify([spec, state.border.palette, 'square', cw, ch, u]), () => borderSVG(spec, pal, 'square', cw, ch, u));
-    const div = Art.dividerSVG(spec, pal, state.border.divider, u), y = o.inset, h = ch - 2 * o.inset - o.bottom;
-    const inner = cw - 2 * o.inset - (s.panels.length - 1) * div.w, total = s.panels.reduce((a, g) => a + g.w, 0);
+    const o = memo(borderCache, JSON.stringify([spec, state.border.palette, 'square', fw, fh, u]), () => borderSVG(spec, pal, 'square', fw, fh, u));
+    const div = Art.dividerSVG(spec, pal, state.border.divider, u), y = o.inset, h = fh - 2 * o.inset - o.bottom;
+    const inner = fw - 2 * o.inset - (s.panels.length - 1) * div.w, total = s.panels.reduce((a, g) => a + g.w, 0);
     let x = o.inset;
     boxes = s.panels.map((g, i) => {
       if (i) { deco += div.draw(x, y, h); x += div.w; }
@@ -220,20 +236,20 @@ function sheetHTML(s, si, spec, pal) {
       x += b.W;
       return b;
     });
-    deco = `<div class="ink"><svg class="border" width="${f2(cw)}" height="${f2(ch)}" aria-hidden="true">${o.svg}${deco}</svg></div>`;
+    deco = `<div class="ink"><svg class="border" width="${f2(fw)}" height="${f2(fh)}" aria-hidden="true">${o.svg}${deco}</svg></div>`;
     boxes = boxes.map(b => ({ ...b, svg: Art.columnArch(state.paper.shape, b.W, b.H, u, pal), ins: 0.04 * u, bottom: 0 }));
   } else {
     boxes = s.panels.map(g => {
-      const W = g.w * PX, b = memo(borderCache, JSON.stringify([spec, state.border.palette, state.paper.shape, W, ch, u]), () => borderSVG(spec, pal, state.paper.shape, W, ch, u));
-      return { x: g.x * PX, y: 0, W, H: ch, svg: b.svg, ins: b.inset + 0.04 * u, bottom: b.bottom };
+      const W = g.w * PX, b = memo(borderCache, JSON.stringify([spec, state.border.palette, state.paper.shape, W, fh, u]), () => borderSVG(spec, pal, state.paper.shape, W, fh, u));
+      return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, ins: b.inset + 0.04 * u, bottom: b.bottom };
     });
   }
   const panels = deco + s.panels.map((g, pi) => panelHTML(s.data.panels[pi], boxes[pi], si, pi, pal)).join('');
-  const badges = s.panels.map((g, pi) => `<b class="pt no-print" data-pt="${si}-${pi}" style="left:${f2(cx + (g.x + g.w / 2) * PX)}px;top:${f2(cy + ch + 10)}px"></b>`).join('');
+  const badges = s.panels.map((g, pi) => `<b class="pt no-print" data-pt="${si}-${pi}" style="left:${f2(cx + e + (g.x + g.w / 2) * PX)}px;top:${f2(cy + ch + 10)}px"></b>`).join('');
   return `<section class="sheet" data-i="${si}" data-page="${s.page}" style="width:${f2(pw)}px;height:${f2(ph)}px">` +
-    `<div class="card" style="left:${f2(cx)}px;top:${f2(cy)}px;width:${f2(cw)}px;height:${f2(ch)}px">${panels}${TONE}</div>` +
+    `<div class="card" style="left:${f2(cx)}px;top:${f2(cy)}px;width:${f2(cw)}px;height:${f2(ch)}px"><div class="face" style="left:${f2(e)}px;top:${f2(e)}px;width:${f2(fw)}px;height:${f2(fh)}px">${panels}</div>${TONE}</div>` +
     crop(pw, ph, cx, cy, cw, ch) + badges +
-    `<div class="meta no-print">${Latin.esc(s.data.name)}<span>${s.paperName} ${s.page === 'center' ? 'landscape' : 'portrait'}, card ${inch(s.cardW)} × ${inch(s.cardH)} in</span></div></section>`;
+    `<div class="meta no-print">${Latin.esc(s.data.name)}<span>${s.paperName} ${s.land ? 'landscape' : 'portrait'}, card ${inch(s.cardW)} × ${inch(s.cardH)} in</span></div></section>`;
 }
 
 function crop(pw, ph, x, y, w, h) {
@@ -243,7 +259,8 @@ function crop(pw, ph, x, y, w, h) {
     const sx = X === x ? -1 : 1, sy = Y === y ? -1 : 1;
     d += `M${f2(X + sx * gap)},${f2(Y)}h${sx * L}M${f2(X)},${f2(Y + sy * gap)}v${sy * L}`;
   }
-  return `<svg class="crop" width="${f2(pw)}" height="${f2(ph)}" aria-hidden="true"><path d="${d}" stroke="#000" stroke-width=".5" fill="none"/></svg>`;
+  // the margin can be as narrow as 1/4 in, which printers partly clip, so a faint cut line backs up the marks; it falls in the hidden edge
+  return `<svg class="crop" width="${f2(pw)}" height="${f2(ph)}" aria-hidden="true"><path d="${d}" stroke="#000" stroke-width=".5" fill="none"/><rect x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}" stroke="#bbb" stroke-width=".5" fill="none"/></svg>`;
 }
 
 const single = s => s.page === 'center' && state.border.center === 'single';
@@ -398,7 +415,7 @@ function renderAltar() {
     card.querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
     card.style.left = card.style.top = '0px';
     const fr = single(s) ? frameSVG(state.frame, cw, ch, [{ x: 0, w: cw, h: ch }], 'square', G.u * PX)
-      : frameSVG(state.frame, cw, ch, s.panels.map(g => ({ x: g.x * PX, w: g.w * PX, h: g.h * PX })), state.paper.shape, G.u * PX);
+      : frameSVG(state.frame, cw, ch, s.panels.map(g => ({ x: (g.x + EDGE) * PX, y: EDGE * PX, w: g.w * PX, h: g.h * PX })), state.paper.shape, G.u * PX);
     if (fr.clip) card.style.clipPath = `path('${fr.clip}')`;
     const item = document.createElement('div');
     item.className = 'altar-item';
@@ -626,6 +643,10 @@ function buildControls() {
     const items = o === 'papers' ? Object.entries(PAPERS).map(([k, v]) => [k, `${v[0]}, ${v[1]} × ${v[2]} in`]) : FONTS[o].map(n => [n, n]);
     s.innerHTML = items.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   });
+  for (const [k, list] of Object.entries(FRAME_SIZES)) {
+    $(`select[data-preset="${k}"]`).innerHTML = '<option value="">Frame sizes…</option>' +
+      list.map(([w, h, mat], i) => `<option value="${i}">${inch(w)} × ${inch(h)} in, or ${mat} with a mat</option>`).join('');
+  }
   $('#paperSw').innerHTML = PAPER_COLORS.map(([n, c]) => `<label title="${n}"><input type="radio" name="paper.color" value="${c}" aria-label="${n}"><span style="background:${c}"></span></label>`).join('') +
     `<input type="color" class="custom" data-k="paper.color" title="Another paper colour" aria-label="Another paper colour">`;
   $('#shapeSw').innerHTML = SHAPES.map(([v, n]) => `<label><input type="radio" name="paper.shape" value="${v}"><span>${shapeIcon(v)}${n}</span></label>`).join('');
@@ -647,14 +668,33 @@ function syncControls() {
 }
 function outputs() {
   side.querySelectorAll('output[data-for]').forEach(o => { o.textContent = FMT[o.dataset.for](getK(state, o.dataset.for)); });
-  const g = geometry();
-  $('#sizeOut').textContent = `${inch(g.u)} × ${inch(g.H)} in`;
   $('#paperName').textContent = (PAPER_COLORS.find(p => p[1] === state.paper.color) || ['Your colour'])[0];
 }
+// After any size or paper change: tidy the sizes, step up the paper if a card outgrew it, and say so.
+function resized() {
+  const moved = fitSize(state.paper);
+  syncControls();
+  if (moved.length) toast(moved.map(k => `${k === 'side' ? 'The side cards now print' : 'The center card now prints'} on ${PAPERS[state.paper[k]][0]} so ${k === 'side' ? 'they fit' : 'it fits'}.`).join(' '));
+}
+const SIZE_KEYS = ['paper.height', 'paper.sideW', 'paper.centerW', 'paper.side', 'paper.center'];
 function onControl(e) {
-  const el = e.target, k = el.dataset.k || el.name;
+  const el = e.target, k = el.dataset.k || el.name, kind = el.dataset.preset;
+  if (kind) {
+    if (e.type !== 'change' || !el.value) return;
+    const [w, h] = FRAME_SIZES[kind][el.value];
+    Object.assign(state.paper, { [kind + 'W']: w, height: h });
+    el.value = '';
+    resized();
+    schedule();
+    return;
+  }
   if (!k || getK(state, k) === undefined || (el.type === 'radio' && !el.checked)) return;
-  setK(state, k, el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value);
+  if (el.type === 'number') {
+    if (e.type === 'input') return; // apply a typed size on Enter or on leaving the box, not mid-number
+    if (el.value === '' || !isFinite(+el.value)) { syncControls(); return; }
+  }
+  setK(state, k, el.type === 'checkbox' ? el.checked : el.type === 'range' || el.type === 'number' ? +el.value : el.value);
+  if (SIZE_KEYS.includes(k)) resized();
   if (k === 'border.palette' || k === 'type.dcFont') { dcTiles(); syncControls(); }
   if (k === 'paper.color' || k === 'border.center') syncControls();
   outputs();
