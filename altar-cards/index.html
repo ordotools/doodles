@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartagloria — altar card designer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&family=Crimson+Pro:ital,wght@0,400;0,700;1,400&family=Libre+Bodoni:ital,wght@0,400;0,700;1,400&family=UnifrakturMaguntia&family=UnifrakturCook:wght@700&family=Pirata+One&family=Grenze+Gotisch:wght@500&family=Cinzel:wght@500;700&family=Cinzel+Decorative:wght@700&family=Uncial+Antiqua&family=Zilla+Slab:ital,wght@0,600;1,500&family=Alegreya+SC:wght@500;700&family=Oswald:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+<style id="pagecss"></style>
+</head>
+<body>
+<header class="top">
+  <h1 class="brand">Cartagloria <small>altar card press</small></h1>
+  <div class="seg" id="viewSeg">
+    <button data-view="design" aria-pressed="true">Design</button>
+    <button data-view="altar" aria-pressed="false">On the altar</button>
+  </div>
+  <div class="actions">
+    <button id="undo" title="Undo (Ctrl/⌘ Z)">Undo</button>
+    <button id="redo" title="Redo (Shift Ctrl/⌘ Z)">Redo</button>
+    <button id="open" title="Open a saved set">Open…</button>
+    <button id="save" title="Save the set as a file">Save file</button>
+    <button id="print" class="primary">Print</button>
+  </div>
+</header>
+
+<main>
+  <aside class="side" id="side">
+    <details open>
+      <summary>Paper</summary>
+      <label class="row">Side cards <select data-k="paper.side" data-opts="papers"></select></label>
+      <label class="row">Center card <select data-k="paper.center" data-opts="papers"></select></label>
+      <div class="field">
+        <span class="lbl">Paper colour <output id="paperName"></output></span>
+        <div class="swatches" id="paperSw"></div>
+      </div>
+      <label class="field"><span class="lbl">Card size <output id="sizeOut"></output></span>
+        <input type="range" data-k="paper.heightFrac" min="0.5" max="1" step="0.01"></label>
+      <label class="field"><span class="lbl">Proportion</span>
+        <input type="range" data-k="paper.aspect" min="0.5" max="0.68" step="0.005">
+        <span class="ends"><i>Slender</i><i>Broad</i></span></label>
+      <div class="field"><span class="lbl">Shape</span><div class="tiles" id="shapeSw"></div></div>
+    </details>
+
+    <details open>
+      <summary>Border</summary>
+      <div class="field"><span class="lbl">Colours</span><div class="tiles pal" id="palSw"></div></div>
+      <label class="field"><span class="lbl">Ornament</span>
+        <input type="range" data-k="border.richness" min="0" max="1" step="0.01">
+        <span class="ends"><i>Simple</i><i>Ornate</i></span></label>
+      <label class="field"><span class="lbl">Width <output data-for="border.width"></output></span>
+        <input type="range" data-k="border.width" min="0.6" max="1.5" step="0.01"></label>
+      <div class="field"><span class="lbl">Center card</span>
+        <div class="seg small">
+          <label><input type="radio" name="border.center" value="single"><span>One frame</span></label>
+          <label><input type="radio" name="border.center" value="triple"><span>Three frames</span></label>
+        </div>
+      </div>
+      <div class="field" id="dividerField"><span class="lbl">Between columns</span>
+        <div class="seg small">
+          <label><input type="radio" name="border.divider" value="band"><span>Ornament</span></label>
+          <label><input type="radio" name="border.divider" value="rule"><span>Line</span></label>
+          <label><input type="radio" name="border.divider" value="gap"><span>Gap</span></label>
+        </div>
+      </div>
+      <button class="wide" id="shuffle">Generate a new border</button>
+    </details>
+
+    <details open>
+      <summary>Lettering</summary>
+      <label class="row">Text <select data-k="type.body" data-opts="body"></select></label>
+      <label class="row">Titles <select data-k="type.title" data-opts="title"></select></label>
+      <label class="row">Rubrics <select data-k="type.rubric" data-opts="rubric"></select></label>
+      <label class="field"><span class="lbl">Largest text size <output data-for="type.size"></output></span>
+        <input type="range" data-k="type.size" min="7" max="16" step="0.5"></label>
+      <label class="field"><span class="lbl">Line spacing <output data-for="type.leading"></output></span>
+        <input type="range" data-k="type.leading" min="1.05" max="1.6" step="0.01"></label>
+      <label class="field"><span class="lbl">Letter spacing <output data-for="type.tracking"></output></span>
+        <input type="range" data-k="type.tracking" min="-0.03" max="0.08" step="0.002"></label>
+      <label class="field"><span class="lbl">Word spacing <output data-for="type.wordSpacing"></output></span>
+        <input type="range" data-k="type.wordSpacing" min="-0.08" max="0.4" step="0.01"></label>
+      <label class="check"><input type="checkbox" data-k="type.justify"> Justify text</label>
+      <label class="check"><input type="checkbox" data-k="type.hyphens"> Hyphenate Latin</label>
+      <div class="field"><span class="lbl">Cross mark</span>
+        <div class="seg small" id="crossSeg">
+          <label><input type="radio" name="type.cross" value="✠"><span>✠</span></label>
+          <label><input type="radio" name="type.cross" value="†"><span>†</span></label>
+        </div>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Initials</summary>
+      <div class="tiles dcs" id="dcSw"></div>
+      <label class="row">Letter <select data-k="type.dcFont" data-opts="dc"></select></label>
+      <label class="field"><span class="lbl">Height <output data-for="type.dcLines"></output></span>
+        <input type="range" data-k="type.dcLines" min="2" max="5" step="1"></label>
+    </details>
+
+    <details open>
+      <summary>Aging</summary>
+      <label class="field"><span class="lbl">Worn ink <output data-for="age.wear"></output></span>
+        <input type="range" data-k="age.wear" min="0" max="1" step="0.01"></label>
+      <label class="field"><span class="lbl">Toned paper <output data-for="age.toning"></output></span>
+        <input type="range" data-k="age.toning" min="0" max="1" step="0.01"></label>
+      <label class="field"><span class="lbl">Foxing <output data-for="age.foxing"></output></span>
+        <input type="range" data-k="age.foxing" min="0" max="1" step="0.01"></label>
+      <p class="note">Aging prints with the cards. Paper colour is only simulated, so load that paper in the printer.</p>
+    </details>
+
+    <details open>
+      <summary>Frame</summary>
+      <div class="tiles" id="frameSw"></div>
+      <p class="note">Shown under <em>On the altar</em>. Frames are never printed.</p>
+    </details>
+
+    <button class="wide quiet" id="reset">Start over with the standard set</button>
+  </aside>
+
+  <section class="work" id="work">
+    <div id="designWrap"><div id="sizer"><div id="stage"></div></div></div>
+    <div id="altar" hidden></div>
+    <div class="workbar">
+      <p class="hint">Click text to edit it. <kbd>[ ]</kbd> prints a red rubric and <kbd>+</kbd> prints a cross. Drag <b>⠿</b> to move a passage, or drop an image on a card.</p>
+      <div class="zoom">
+        <button id="zoomFit">Fit</button>
+        <input type="range" id="zoom" min="0.15" max="1.5" step="0.01" aria-label="Zoom">
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="blockbar" hidden>
+  <button class="grip" id="bbGrip" title="Drag to move" aria-label="Drag to move">⠿</button>
+  <select id="bbType" aria-label="Style of this passage"></select>
+  <span id="bbImg">
+    <select id="bbPlace" aria-label="Image placement">
+      <option value="arch">In the arch</option>
+      <option value="wide">Across the column</option>
+      <option value="left">Left, text wraps</option>
+      <option value="right">Right, text wraps</option>
+    </select>
+    <input type="range" id="bbSize" min="0.2" max="1" step="0.01" aria-label="Image size">
+    <select id="bbStyle" aria-label="Image treatment">
+      <option value="original">Full colour</option>
+      <option value="engraving">Engraving</option>
+      <option value="duotone">Single ink</option>
+    </select>
+  </span>
+  <button id="bbUp" title="Move up" aria-label="Move up">↑</button>
+  <button id="bbDown" title="Move down" aria-label="Move down">↓</button>
+  <select id="bbAdd" aria-label="Add a passage below"></select>
+  <button id="bbDel" title="Delete (Del)">Delete</button>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+<input type="file" id="imgFile" accept="image/*" hidden>
+<input type="file" id="jsonFile" accept=".json,application/json" hidden>
+<script src="text.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

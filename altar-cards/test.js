@@ -1,0 +1,45 @@
+// Self-check for the non-trivial logic: node test.js
+const assert = require('assert');
+const L = require('./text.js');
+const A = require('./art.js');
+
+const hy = w => L.hyphenate(w, '-');
+assert.strictEqual(hy('principio'), 'prin-ci-pio');
+assert.strictEqual(hy('sæculorum'), 'sæ-cu-lo-rum');
+assert.strictEqual(hy('omnipotentem'), 'om-ni-po-ten-tem');
+assert.strictEqual(hy('sanguinis'), 'san-gui-nis');
+assert.strictEqual(hy('Patris'), 'Pa-tris');
+assert.strictEqual(hy('magnam'), 'ma-gnam');
+assert.strictEqual(hy('Deus'), 'Deus'); // short words untouched
+assert.strictEqual(L.inline('bene+dic [hic] <b>', { cross: '†' }),
+  'bene<span class="rub x">†</span>dic <span class="rub">(hic)</span> &lt;b&gt;');
+assert.deepStrictEqual(L.splitInitial('Deus, qui'), { cap: 'D', word: 'eus', rest: ', qui' });
+
+// arch geometry: insets stay concentric and springs sit on the sides
+for (const shape of ['round', 'pointed', 'segmental', 'square']) {
+  const W = 600, d = 30;
+  const apex = A.topY(shape, W, d, W / 2);
+  // a pointed arch's inset apex drops further than d (concentric arcs meet lower); the others sit at d
+  assert.ok(shape === 'pointed' ? apex > d : Math.abs(apex - d) < 1e-6, `${shape} apex at inset`);
+  assert.ok(A.topY(shape, W, d, d) >= apex, `${shape} spring below apex`);
+}
+// carve floats leave the column fully open below the spring
+const c = A.archCarve('round', 600, 40, 520, 0);
+assert.strictEqual(c[0].w, 260);                                        // closed above the first line
+assert.ok(c.slice(1).every((s, i, a) => i === 0 || s.w <= a[i - 1].w));  // opens steadily toward the spring
+assert.ok(Math.abs(c.reduce((y, s) => y + s.h, 0) - (A.topY('round', 600, 40, 40) - 40)) < 1e-6);
+assert.strictEqual(A.archCarve('square', 600, 40, 520, 0), null);
+
+// border generator is deterministic per seed and always has a main band
+const b1 = A.genBorder(42, 0.9), b2 = A.genBorder(42, 0.9);
+assert.deepStrictEqual(b1, b2);
+assert.ok(A.genBorder(1, 0).bands.length === 1);
+
+// single-frame center card: every divider has a width and draws inside its strip
+for (const k of ['band', 'rule', 'gap']) {
+  const dv = A.dividerSVG({ ...b1, width: 1 }, A.PALETTES.chromolith, k, 300);
+  assert.ok(dv.w > 0 && typeof dv.draw(10, 10, 400) === 'string', k);
+}
+assert.strictEqual(A.columnArch('square', 200, 500, 300, A.PALETTES.chromolith), '');
+assert.ok(A.columnArch('round', 200, 500, 300, A.PALETTES.chromolith).includes('<path'));
+console.log('ok');
