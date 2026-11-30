@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Doodles</title>
+<meta name="description" content="Projects, tools, downloads and odds and ends.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%232c5a4a'/></svg>">
+<style>
+  :root {
+    --bg: #f6f6f3; --card: #fff; --ink: #1d2320; --mute: #66706a;
+    --line: #e1e3dd; --accent: #2c5a4a; --hover: #f0f3f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121513; --card: #1a1e1c; --ink: #e8ebe7; --mute: #949d97;
+            --line: #2a302d; --accent: #7fbfa5; --hover: #212624; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  main { max-width: 40rem; margin: 0 auto; padding: 4rem 1.25rem 3rem; }
+  h1 { font-size: 1.75rem; letter-spacing: -.02em; margin: 0; }
+  header p { color: var(--mute); margin: .25rem 0 0; }
+  h2 { font-size: .75rem; font-weight: 600; text-transform: uppercase;
+       letter-spacing: .08em; color: var(--mute); margin: 3rem 0 .75rem; }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--card);
+       border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  li + li { border-top: 1px solid var(--line); }
+  li a { display: flex; align-items: center; gap: 1rem; padding: .9rem 1rem;
+         color: inherit; text-decoration: none; }
+  li a:hover { background: var(--hover); }
+  li a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .text { flex: 1; min-width: 0; }
+  .name { font-weight: 600; display: block; }
+  .desc { color: var(--mute); font-size: .9rem; display: block; }
+  .go { color: var(--mute); }
+  li a:hover .go { color: var(--accent); }
+  .btn { font-size: .85rem; font-weight: 600; color: var(--accent);
+         border: 1px solid currentColor; border-radius: 6px; padding: .2rem .65rem;
+         white-space: nowrap; }
+  .empty { color: var(--mute); font-size: .9rem; padding: .9rem 1rem; }
+  footer { color: var(--mute); font-size: .85rem; margin-top: 3rem; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Doodles</h1>
+    <p>Projects, tools and odds and ends.</p>
+  </header>
+
+  <h2>Projects</h2>
+  <ul>
+    <li><a href="altar-cards/">
+      <span class="text"><span class="name">Cartagloria</span>
+      <span class="desc">Design and print altar cards.</span></span>
+      <span class="go" aria-hidden="true">→</span></a></li>
+  </ul>
+
+  <h2>Downloads</h2>
+  <!-- Host files as GitHub release assets, then add a row:
+  <li><a href="https://github.com/ordotools/doodles/releases/latest/download/thing.zip" download>
+    <span class="text"><span class="name">Thing</span>
+    <span class="desc">What it is · macOS · 2 MB</span></span>
+    <span class="btn">Download</span></a></li>
+  -->
+  <ul>
+    <li class="empty">Nothing here yet.</li>
+  </ul>
+
+  <footer><a href="https://github.com/ordotools/doodles">Source on GitHub</a></footer>
+</main>
+</body>
+</html>
