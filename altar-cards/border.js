@@ -228,14 +228,24 @@
     const g = scrollGeom(pts, w, seed, density);
     return [...g.stem, ...g.curls.flat().map(([x, y]) => [x, y]), ...g.leaves.flatMap(l => l.lobes.map(o => o.tip)), ...g.flowers.map(o => o.p)];
   };
+  // The outline of a curl whose width tapers from 3k to 1.2k: one side out, a round cap, the other side back, a round cap.
+  function curlOutline(c, k) {
+    const n = c.length, L = [], R = [], cap = (x, y, r, a0, out) => { for (let j = 1; j < 6; j++) { const a = a0 + Math.PI * j / 6; out.push([x + r * Math.cos(a), y + r * Math.sin(a)]); } };
+    const nrm = q => { const a = c[Math.max(0, q - 1)], b = c[Math.min(n - 1, q + 1)]; return Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2; };
+    for (let q = 0; q < n; q++) { const [x, y, t] = c[q], r = 1.5 * k * (1 - 0.6 * t), a = nrm(q); L.push([x + r * Math.cos(a), y + r * Math.sin(a)]); R.push([x - r * Math.cos(a), y - r * Math.sin(a)]); }
+    const end = [], start = [], [xe, ye, te] = c[n - 1], [xs, ys] = c[0];
+    cap(xe, ye, 1.5 * k * (1 - 0.6 * te), nrm(n - 1), end); // from the left side round the tip to the right side
+    cap(xs, ys, 1.5 * k, nrm(0) + Math.PI, start);
+    return lineOf([...L, ...end, ...R.reverse(), ...start]) + 'Z';
+  }
   function scrollSVG(pts, w, colors, fx, u, seed, density, idp = 'b0') {
     const g = scrollGeom(pts, w, seed, density), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, k = g.k;
     const tones = [colors.fg, lighten(colors.fg, 0.05), lighten(colors.fg, -0.05)], vein = fx.keyline > 0 ? cx.ink : lighten(colors.fg, -0.2);
     let back = '', front = '', lv = '', fl = '';
-    for (const c of g.curls) for (let q = 1; q < c.length; q++) {
-      const d = `M${f(c[q - 1][0])},${f(c[q - 1][1])}L${f(c[q][0])},${f(c[q][1])}`, wd = 3 * k * (1 - c[q - 1][2] * 0.6);
-      if (fx.keyline > 0) back += `<path d="${d}" stroke="${cx.ink}" stroke-width="${f(wd + 0.0046 * u * fx.keyline)}" stroke-linecap="round"/>`;
-      front += `<path d="${d}" stroke="${colors.fg}" stroke-width="${f(wd)}" stroke-linecap="round"/>`;
+    for (const c of g.curls) { // each curl is one tapering outline with round ends, not a stroke per segment
+      const d = curlOutline(c, k);
+      if (fx.keyline > 0) back += `<path d="${d}" fill="${cx.ink}" stroke="${cx.ink}" stroke-width="${f(0.0046 * u * fx.keyline)}" stroke-linejoin="round"/>`;
+      front += `<path d="${d}" fill="${colors.fg}"/>`;
     }
     for (const l of g.leaves) for (const o of l.lobes) {
       const tr = `translate(${f(o.p[0])} ${f(o.p[1])}) rotate(${f(o.ang)})`;

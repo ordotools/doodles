@@ -173,6 +173,33 @@ let G = null, view = 'design', sel = null, editing = null, drag = null;
 let fitCache = {}, layoutPrev = '', fontsTick = 0, zoom = 0, curZ = 1, panX = 0, panY = 0;
 const borderCache = new Map(), dcCache = new Map(), processed = new Map();
 const memo = (map, key, fn) => { if (!map.has(key)) { if (map.size > 300) map.clear(); map.set(key, fn()); } return map.get(key); };
+// Ornament is shown as an <img> of its SVG, not inline: one image instead of tens of thousands of nodes, so the page
+// repaints fast while you type or pan. Chrome still prints it as vectors. Past 80 URLs, the oldest one not on the page is freed.
+const imgURLs = new Map();
+function svgImg(svg, W, H, vb = `0 0 ${f2(W)} ${f2(H)}`) {
+  const key = vb + svg;
+  let url = imgURLs.get(key);
+  if (url) imgURLs.delete(key);
+  else url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${f2(W)}" height="${f2(H)}" viewBox="${vb}">${svg}</svg>`], { type: 'image/svg+xml' }));
+  imgURLs.set(key, url);
+  if (imgURLs.size > 80) for (const [k, u] of imgURLs) if (!document.querySelector(`img[src="${u}"]`)) { imgURLs.delete(k); loaded.delete(u); URL.revokeObjectURL(u); break; }
+  return `<img class="border" src="${url}" width="${f2(W)}" height="${f2(H)}" alt="" draggable="false">`;
+}
+// A new border image takes a moment to load. Until it has, each card keeps showing the picture it had, so nothing blinks.
+const loaded = new Set();
+function holdOld(shown) {
+  stage.querySelectorAll('img.border').forEach((img, i) => {
+    const url = img.src, old = shown[i];
+    if (!old || old === url || loaded.has(url)) return;
+    img.src = old;
+    const n = new Image();
+    n.src = url;
+    n.decode().catch(() => {}).then(() => {
+      loaded.add(url);
+      if (img.isConnected && img.src === old) { img.src = url; if (view === 'altar') schedule(); }
+    });
+  });
+}
 
 let raf = 0, pending = false;
 function schedule() {
@@ -187,7 +214,9 @@ function render(opt = {}) {
   applyVars();
   const pal = PALETTES[state.border.palette];
   const spec = state.border.spec;
+  const shown = [...stage.querySelectorAll('img.border')].map(i => i.src);
   stage.innerHTML = G.sheets.map((s, si) => sheetHTML(s, si, spec, pal)).join('');
+  holdOld(shown);
   const key = JSON.stringify([state.paper.side, state.paper.center, state.paper.height, state.paper.sideW, state.paper.centerW, state.paper.shape,
     state.border.spec, state.border.width, state.border.center, state.border.divider, state.type, state.sheets, fontsTick]);
   if (key !== layoutPrev) { fitAll(); layoutPrev = key; } else applyFit();
@@ -258,7 +287,7 @@ function faceSVG(s, spec, pal) {
 function sheetHTML(s, si, spec, pal) {
   const pw = s.pageW * PX, ph = s.pageH * PX, cw = s.cardW * PX, ch = s.cardH * PX, cx = (pw - cw) / 2, cy = (ph - ch) / 2, e = EDGE * PX;
   const face = faceSVG(s, spec, pal);
-  const deco = face.single ? `<div class="ink"><svg class="border" width="${f2(face.W)}" height="${f2(face.H)}" aria-hidden="true">${face.svg}</svg></div>` : '';
+  const deco = face.single ? `<div class="ink">${svgImg(face.svg, face.W, face.H)}</div>` : '';
   const panels = deco + s.panels.map((g, pi) => panelHTML(s.data.panels[pi], face.boxes[pi], si, pi, pal)).join('');
   const badges = s.panels.map((g, pi) => `<b class="pt no-print" data-pt="${si}-${pi}" style="left:${f2(cx + e + (g.x + g.w / 2) * PX)}px;top:${f2(cy + ch + 10)}px"></b>`).join('');
   return `<section class="sheet" data-i="${si}" data-page="${s.page}" style="width:${f2(pw)}px;height:${f2(ph)}px">` +
@@ -299,7 +328,7 @@ function panelHTML(p, box, si, pi, pal) {
   const floats = c ? c.map(s => { const st = `width:${f2(s.w)}px;height:${f2(s.h)}px`; return `<i class="arch-l" data-w="${f2(s.w)}" data-h="${f2(s.h)}" style="${st}"></i><i class="arch-r" style="${st}"></i>`; }).join('') + '<i class="arch-l" data-w="0" data-h="0"></i>' : '';
   const blocks = p.blocks.filter(x => x !== tb).map(x => blockHTML(x, pal)).join('');
   return `<div class="panel" data-sheet="${si}" data-panel="${pi}" style="left:${f2(box.x)}px;top:${f2(box.y)}px;width:${f2(W)}px;height:${f2(H)}px"><div class="ink">` +
-    `<svg class="border" width="${f2(W)}" height="${f2(H)}" viewBox="0 0 ${f2(W)} ${f2(H)}" aria-hidden="true">${box.svg}</svg>${tymp}` +
+    `${svgImg(box.svg, W, H)}${tymp}` +
     `<div class="text" lang="la" data-fit="${si}-${pi}" style="left:${f2(ins)}px;top:${f2(ins)}px;width:${f2(cw)}px;height:${f2(th)}px">${floats}${blocks}</div></div></div>`;
 }
 

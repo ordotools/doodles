@@ -90,3 +90,4 @@ The one exception is card size. Cards get framed after printing, so the user typ
 - If a new state key affects layout, add it to the layout key in `render()`. Otherwise the text won't re-fit.
 - Border code lives in `border.js` and the designer in `designer.js`. Load order: `text.js`, `art.js`, `border.js`, `app.js`, `designer.js`.
 - `node test.js` checks the non-trivial logic. Add one assert per new piece of geometry.
+- **Ornament goes on screen as an `<img>`, not inline SVG.** A rich border runs to tens of thousands of shapes, and inline they make every repaint slow. `svgImg` turns the markup into a blob-URL image (Chrome still prints it as vectors), and `holdOld` keeps the old picture up until a new one has loaded. The designer pans and zooms its picture with a CSS transform and redraws it sharp once a zoom settles. Watch the shape count too: draw a tapering stroke as one outline, not a path per segment.

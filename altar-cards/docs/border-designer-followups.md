@@ -46,7 +46,7 @@ These were calls made during the build. Each one is cheap to change.
 ## Not yet verified
 
 - A real print on paper, and whether shadows, wobble and grain match the screen. The Chrome PDF was checked: true sizes, crop marks, effects visible. It's 12 MB because filters rasterize.
-- Safari and Firefox, including their PDF export with filters.
+- Safari and Firefox, including their PDF export with filters, and whether they print an `<img>` SVG as vectors the way Chrome does.
 - The designer with a real mouse and trackpad: wheel zoom, drag, double-click.
 - A fresh-eyes code review. The final review was a self-review; running `/code-review` on the merged range (`89a5a40..84e6f76`) would add one.
 
@@ -55,6 +55,7 @@ These were calls made during the build. Each one is cheap to change.
 - **Keep the browser checks.** The designer was checked with throwaway scripts in headless Chrome (chooser, undo, save and reload, Cancel, zoom shortcuts, busy notes). A checked-in `check.html` that runs those steps and prints pass or fail would cover the UI the way `node test.js` covers the geometry. In headless Chrome, `requestAnimationFrame` may not run, so such a script should call `drawDesigner()` directly.
 - **A spec v2 path.** Specs are versioned (`v: 1`). When the format changes, `cleanSpec` should migrate v1 rather than replace unknown fields with defaults.
 - **Undo for the saved-border library**, or a confirm-free "Undo" toast after Delete and overwrite.
-- **Smoother drags on huge cards:** draw only the zoomed region, or drop wobble and grain while a slider is moving and restore them on release.
+- **Smoother slider drags:** the designer now draws only the zoomed region (plus a margin) as an image, and pans without redrawing. Dropping wobble, grain and shadow while a slider moves would save about another third per step.
+- **Fewer shapes:** the vine's curls are now one outline each (17,000 shapes down to 4,400). Next in line: `paint()` wraps each offset fill in its own `<g>`, and the plait samples its strands every 1.5 px (about 800 KB per band).
 - **Pieces that overhang into the text**, with text flowing round them (needs `archCarve`-style floats for each piece).
 - **An online gallery** of good default borders. `Border.BUILTIN` already has the `{ id, name, spec }` shape the gallery would serve.

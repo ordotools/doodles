@@ -1,6 +1,7 @@
 'use strict';
 // The border designer: a full view over the desk. It edits state.border.spec through commit(), so undo covers it.
-const dsec = $('#designer'), dsvg = $('#dsvg');
+const dsec = $('#designer'), dview = $('#dview'), dPaper = $('#dpaper');
+let dFace = '', dFaceW = 0, dFaceH = 0, dCrop = null, dTok = 0, dSettle = 0;
 let dOpen = false, dSnap = null, dWhich = 'side', dVB = null, dRaf = 0, dStep = -1, dSeed0 = 0, dEdited = false, dBand = 0, dDirty = true;
 
 const dSheet = () => geometry().sheets.find(s => s.page === dWhich);
@@ -15,18 +16,46 @@ function drawDesigner() {
   if (!dOpen) return;
   const s = dSheet(), face = faceSVG(s, state.border.spec, PALETTES[state.border.palette]);
   const arches = face.single ? face.boxes.map(b => `<g transform="translate(${f2(b.x)} ${f2(b.y)})">${b.svg}</g>`).join('') : '';
-  dsvg.innerHTML = `<rect width="${f2(face.W)}" height="${f2(face.H)}" fill="${state.paper.color}"/><g class="dink">${face.svg}${arches}</g>`;
-  if (!dVB) dZoomTo('whole');
+  dFace = face.svg + arches; dFaceW = face.W; dFaceH = face.H;
+  dPaper.style.background = state.paper.color;
+  if (!dVB) { dCrop = null; dPaper.replaceChildren(); dZoomTo('whole'); }
+  dRaster();
   dSideSync();
   if (dDirty) dBuildControls(); else dNotes();
 }
 // rebuild = false while a slider is being dragged, so the controls stay put under the pointer
 function redrawDesigner(rebuild = true) { if (rebuild) dDirty = true; if (dOpen && !dRaf) dRaf = requestAnimationFrame(drawDesigner); }
 
-// ---------- pan and zoom: the svg's viewBox is the view ----------
-const dApplyVB = () => dsvg.setAttribute('viewBox', `${f2(dVB.x)} ${f2(dVB.y)} ${f2(dVB.w)} ${f2(dVB.h)}`);
+// ---------- the picture: the border as an <img> of the view plus a margin, drawn at the current zoom ----------
+// It swaps in once it has loaded, so the old picture stays up meanwhile, and a picture overtaken by a newer one is dropped.
+function dRaster() {
+  const s = dview.clientWidth / dVB.w, x0 = Math.max(0, dVB.x - dVB.w), y0 = Math.max(0, dVB.y - dVB.h), x1 = Math.min(dFaceW, dVB.x + 2 * dVB.w), y1 = Math.min(dFaceH, dVB.y + 2 * dVB.h);
+  if (!(s > 0) || x1 <= x0 || y1 <= y0) return; // hidden, or panned right off the card
+  const R = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, s }, tok = ++dTok, img = new Image();
+  const url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${f2(R.w)}" height="${f2(R.h)}" viewBox="${f2(R.x)} ${f2(R.y)} ${f2(R.w)} ${f2(R.h)}">${dFace}</svg>`], { type: 'image/svg+xml' }));
+  img.alt = ''; img.draggable = false; img.width = R.w * s; img.height = R.h * s; img.src = url;
+  img.decode().catch(() => {}).then(() => {
+    URL.revokeObjectURL(url);
+    if (tok !== dTok || !dOpen) return;
+    dPaper.replaceChildren(img);
+    dCrop = R;
+    dApplyVB();
+  });
+}
+
+// ---------- pan and zoom: dVB is the box of the card in view, in face px; the picture follows it by a CSS transform ----------
+function dApplyVB() {
+  const s = dview.clientWidth / dVB.w, c = dCrop;
+  if (c) dPaper.style.transform = `translate(${f2((c.x - dVB.x) * s)}px, ${f2((c.y - dVB.y) * s)}px) scale(${s / c.s})`;
+  clearTimeout(dSettle);
+  dSettle = setTimeout(() => { // once the view rests, redraw if the zoom changed or the view left the picture
+    if (!dOpen || !c || c !== dCrop) return;
+    const vx0 = Math.max(0, dVB.x), vy0 = Math.max(0, dVB.y), vx1 = Math.min(dFaceW, dVB.x + dVB.w), vy1 = Math.min(dFaceH, dVB.y + dVB.h), e = 0.5;
+    if (Math.abs(s / c.s - 1) > 0.01 || vx0 < c.x - e || vy0 < c.y - e || vx1 > c.x + c.w + e || vy1 > c.y + c.h + e) dRaster();
+  }, 150);
+}
 function dSetVB(x, y, w, h) { // grow the box to the canvas's proportions, so what you frame is what you see
-  const r = dsvg.clientWidth / dsvg.clientHeight || 1;
+  const r = dview.clientWidth / dview.clientHeight || 1;
   if (w / h < r) { const nw = h * r; x -= (nw - w) / 2; w = nw; } else { const nh = w / r; y -= (nh - h) / 2; h = nh; }
   dVB = { x, y, w, h };
   dApplyVB();
@@ -40,25 +69,26 @@ function dZoomTo(k) {
   }[k], m = k === 'whole' ? 0.04 : 0.08;
   dSetVB(r[0] - r[2] * m, r[1] - r[3] * m, r[2] * (1 + 2 * m), r[3] * (1 + 2 * m));
 }
-dsvg.addEventListener('wheel', e => {
+dview.addEventListener('wheel', e => {
   e.preventDefault();
-  const k = Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? 16 : 1), -60, 60) * 0.01), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(dsvg.getScreenCTM().inverse());
+  const k = Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? 16 : 1), -60, 60) * 0.01), r = dview.getBoundingClientRect(), s = dVB.w / dview.clientWidth;
+  const p = { x: dVB.x + (e.clientX - r.left) * s, y: dVB.y + (e.clientY - r.top) * s };
   if (dVB.w * k < 40 || dVB.w * k > 20000) return;
   dVB = { x: p.x - (p.x - dVB.x) * k, y: p.y - (p.y - dVB.y) * k, w: dVB.w * k, h: dVB.h * k };
   dApplyVB();
 }, { passive: false });
-dsvg.addEventListener('pointerdown', e => {
+dview.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  dsvg.setPointerCapture(e.pointerId);
-  dsvg.classList.add('panning');
+  dview.setPointerCapture(e.pointerId);
+  dview.classList.add('panning');
   let x = e.clientX, y = e.clientY;
-  const move = m => { const k = dVB.w / dsvg.clientWidth; dVB.x -= (m.clientX - x) * k; dVB.y -= (m.clientY - y) * k; x = m.clientX; y = m.clientY; dApplyVB(); };
-  const up = () => { dsvg.classList.remove('panning'); dsvg.removeEventListener('pointermove', move); dsvg.removeEventListener('pointerup', up); dsvg.removeEventListener('pointercancel', up); };
-  dsvg.addEventListener('pointermove', move);
-  dsvg.addEventListener('pointerup', up);
-  dsvg.addEventListener('pointercancel', up);
+  const move = m => { const k = dVB.w / dview.clientWidth; dVB.x -= (m.clientX - x) * k; dVB.y -= (m.clientY - y) * k; x = m.clientX; y = m.clientY; dApplyVB(); };
+  const up = () => { dview.classList.remove('panning'); dview.removeEventListener('pointermove', move); dview.removeEventListener('pointerup', up); dview.removeEventListener('pointercancel', up); };
+  dview.addEventListener('pointermove', move);
+  dview.addEventListener('pointerup', up);
+  dview.addEventListener('pointercancel', up);
 });
-dsvg.addEventListener('dblclick', () => dZoomTo('whole'));
+dview.addEventListener('dblclick', () => dZoomTo('whole'));
 $('#dZoom').addEventListener('click', e => { const b = e.target.closest('button'); if (b) dZoomTo(b.dataset.z); });
 $('#dWhich').addEventListener('change', e => { dWhich = e.target.value; dVB = null; redrawDesigner(); });
 addEventListener('resize', () => { if (dOpen && dVB) dSetVB(dVB.x, dVB.y, dVB.w, dVB.h); });
@@ -151,7 +181,7 @@ const PIECE_NAMES = { boss: 'Boss', rosette: 'Rosette', medallion: 'Medallion', 
 function dStrip(band, vb, wpx, hpx) {
   const pal = PALETTES[state.border.palette], fx = state.border.spec.fx;
   const sp = Border.cleanSpec({ fx: { ...fx, wobble: 0, grain: 0 }, corner: 'none', bands: [{ ...band, w: 0.06 }] });
-  return memo(dPreviews, JSON.stringify([sp, state.border.palette, vb]), () => `<svg width="${wpx}" height="${hpx}" viewBox="${vb}" aria-hidden="true">${Border.borderSVG(sp, pal, 'square', 400, 300, 200, 1).svg}</svg>`);
+  return svgImg(memo(dPreviews, JSON.stringify([sp, state.border.palette]), () => Border.borderSVG(sp, pal, 'square', 400, 300, 200, 1).svg), wpx, hpx, vb);
 }
 const esc = Latin.esc;
 const dTiles = (sp, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label, inner = '']) =>

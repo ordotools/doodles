@@ -82,7 +82,7 @@ button.quiet { background: transparent; color: var(--mute); }
 .tiles span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: #f7f8f5; font-size: 12.5px; color: var(--mute); text-align: center; line-height: 1.1; height: 100%; }
 .tiles input:checked + span { border-color: var(--accent); background: var(--accent-2); color: var(--ink); }
 .tiles input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
-.tiles svg { display: block; }
+.tiles svg, .tiles img { display: block; }
 .tiles.pal { grid-template-columns: 1fr; gap: 4px; }
 .tiles.pal span { flex-direction: row; justify-content: space-between; padding: 5px 8px; font-size: 13.5px; }
 .tiles.pal i { display: inline-flex; border-radius: 3px; overflow: hidden; }
@@ -112,7 +112,7 @@ main { position: relative; }
 .dband span { display: block; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; background: #f7f8f5; overflow: hidden; }
 .dband input:checked + span { border-color: var(--accent); background: var(--accent-2); }
 .dband input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
-.dband svg { display: block; width: 100%; height: 28px; }
+.dband svg, .dband img { display: block; width: 100%; height: 28px; }
 .dband button { padding: 1px 8px; }
 .dpair { display: flex; gap: 6px; }
 .dpair button { flex: 1; margin-top: 8px; }
@@ -129,9 +129,11 @@ main { position: relative; }
 .dnotes li + li { margin-top: 4px; }
 .dnotes.ok { list-style: none; padding: 0; color: var(--mute); }
 #dcanvas { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--desk); }
-#dsvg { flex: 1; min-height: 0; width: 100%; display: block; cursor: grab; touch-action: none; }
-#dsvg.panning { cursor: grabbing; }
-#dsvg .dink { mix-blend-mode: multiply; }
+#dview { flex: 1; min-height: 0; position: relative; overflow: hidden; cursor: grab; touch-action: none; }
+#dview.panning { cursor: grabbing; }
+/* moved and scaled by a CSS transform, so panning never redraws the border; it is redrawn sharp once a zoom settles */
+#dpaper { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+#dpaper img { display: block; mix-blend-mode: multiply; }
 .dbar .seg { flex: none; }
 .dbar .seg.small span { color: var(--ink); }
 .shortcuts { display: flex; gap: 6px; flex: none; }
@@ -161,7 +163,7 @@ main { position: relative; }
 .panel { position: absolute; top: 0; }
 .ink { position: absolute; inset: 0; mix-blend-mode: multiply; }
 .aged .ink { filter: url(#f-age); }
-.border { position: absolute; inset: 0; overflow: visible; }
+.ink > .border { position: absolute; inset: 0; }
 .tone { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; display: none; }
 .toned .tone { display: block; }
 .t-wash { opacity: calc(var(--toning) * .16); }

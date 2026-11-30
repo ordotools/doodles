@@ -147,4 +147,7 @@ assert.ok(dots(1) > dots(0.5) && dots(0.5) > dots(0), 'density spaces dots');
 const wide = B.cleanSpec({ ...ds, bands: Array(6).fill({ ...ds.bands[0], w: 0.09 }) });
 assert.ok(wide.bands.reduce((a, b) => a + b.w, 0) <= 0.2 + 1e-9, 'band widths capped');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(wide))), wide);
+// shape count is what makes a border slow to draw: the vine's curls are one outline each, not a stroke per segment
+const vine = B.borderSVG(B.cleanSpec({ ...on, corner: 'none', bands: [{ ...ds.bands[0], el: 'scroll', w: 0.05 }] }), pal, 'square', 1200, 912, 480).svg;
+assert.ok((vine.match(/<(path|circle|rect|ellipse)\b/g) || []).length < 6000, 'vine stays under 6000 shapes');
 console.log('ok');
