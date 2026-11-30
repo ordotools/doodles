@@ -143,4 +143,8 @@ const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg
 assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
 const dots = d => (B.borderSVG(B.cleanSpec({ ...off, bands: [{ ...ds.bands[0], el: 'dots', density: d }] }), pal, 'square', 700, 900, 300).svg.match(/<circle/g) || []).length;
 assert.ok(dots(1) > dots(0.5) && dots(0.5) > dots(0), 'density spaces dots');
+// bands can't add up to more than the card can hold: total width is capped, and cleaning stays idempotent
+const wide = B.cleanSpec({ ...ds, bands: Array(6).fill({ ...ds.bands[0], w: 0.09 }) });
+assert.ok(wide.bands.reduce((a, b) => a + b.w, 0) <= 0.2 + 1e-9, 'band widths capped');
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(wide))), wide);
 console.log('ok');

@@ -225,7 +225,13 @@ dctl.addEventListener('toggle', e => { const s = e.target.dataset.sec; if (s) e.
 dctl.addEventListener('input', e => {
   const el = e.target;
   if (el.type !== 'range' || !el.dataset.sp) return;
-  setK(state.border.spec, el.dataset.sp, el.dataset.neg != null ? -el.value : +el.value);
+  let v = el.dataset.neg != null ? -el.value : +el.value;
+  if (/^bands\.\d+\.w$/.test(el.dataset.sp)) { // a band can only widen into the room the others leave
+    const bs = state.border.spec.bands, others = bs.reduce((a, b, i) => a + (i === dBand ? 0 : b.w), 0);
+    v = Math.min(v, Math.max(0.012, 0.2 - others));
+    el.value = v;
+  }
+  setK(state.border.spec, el.dataset.sp, v);
   dTouched();
   redrawDesigner(false);
 });

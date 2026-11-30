@@ -34,6 +34,14 @@
       seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)),
     };
   }
+  // All bands together stay within 0.2u, so a border never crowds the text out (narrow bands keep their 0.012 minimum).
+  const MAX_TOTAL = 0.2;
+  function capWidths(bands) {
+    const sum = bands.reduce((a, x) => a + x.w, 0);
+    if (sum <= MAX_TOTAL + 1e-9) return bands;
+    const k = MAX_TOTAL / sum;
+    return bands.map(x => ({ ...x, w: Math.max(0.012, Math.floor(x.w * k * 1e4) / 1e4) }));
+  }
   function cleanSpec(raw) {
     const d = defaultSpec(), s = obj(raw);
     if (!s) return d;
@@ -41,7 +49,7 @@
     return {
       v: 1, palette: one(s.palette, Object.keys(Art.PALETTES), d.palette),
       fx: Object.fromEntries(FX.map(k => [k, num(fx[k], 0, 1, d.fx[k])])),
-      bands: Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands,
+      bands: capWidths(Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands),
       corner: one(s.corner, CORNERS, 'block'),
       pieces: pieces.slice(0, 6).filter(obj).map(p => ({ kind: one(p.kind, KINDS, 'boss'), at: one(p.at, PLACES, 'sides'), size: num(p.size, 0.3, 1, 0.6), rot: num(p.rot, -180, 180, 0) })),
       frieze: z ? { el: one(z.el, ELEMENTS, 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
