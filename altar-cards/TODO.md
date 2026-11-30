@@ -5,6 +5,9 @@
 - [ ] Dragging a passage by ⠿ with a real mouse (so far only tested with simulated events).
 - [ ] Firefox and Safari (so far only tested in Chrome).
 - [ ] Image placements inside a one-frame center card, especially "In the arch".
+- [ ] Print painted borders on a real printer: shadows, wobble and grain at full strength, and whether they match the screen.
+- [ ] A PDF export with filters from Safari and Firefox.
+- [ ] The border designer with a real mouse and trackpad: wheel zoom, drag, double-click.
 
 ## Known issues
 - [ ] The selection outline of a passage at the top of an arched card reaches into the closed apex.
@@ -13,8 +16,11 @@
 - [ ] A different drop-cap style on a single passage.
 - [ ] A one-column center card option.
 - [ ] Bundle the fonts so it works offline.
+- [ ] Border pieces that overhang into the text, with the text flowing round them.
+- [ ] An online gallery of good default borders (the ready-made list is built for this).
 
 ## Done
+- [x] Painted borders, rope, plait and scrolling vine, and the border designer with saved borders.
 - [x] One-frame center card with an ornament, line or gap between columns (now the default).
 - [x] Square tops as the default shape.
 - [x] Design scheme recorded in DESIGN.md.

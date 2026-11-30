@@ -31,9 +31,15 @@ The one exception is card size. Cards get framed after printing, so the user typ
 - Insets are concentric because they share the arc centres. Keep this when adding a shape, or the bands will pinch.
 
 ### Borders
-- Seeded generator with 1–4 bands. The main band is about 0.05u wide, and narrower bands sit outside and inside it.
-- Colours are **palette indices**, not hex values, so changing the palette recolours the same design. New ornament must take its colours from the palette too.
-- Corner squares, or capitals at the springs, and an optional bottom frieze.
+- **The spec is the border.** A border is a small, versioned JSON spec in `state.border.spec`: bands from outer to inner, effect strengths, a corner treatment, placed pieces and an optional bottom frieze. The generator, the ready-made borders and the designer all make specs, and one renderer draws any spec. Everything loaded passes through `Border.cleanSpec`, so a hostile or broken file still draws.
+- Colours are **palette slots**, never hex values: 0–4 are the palette's colours, 5 is its gold, 9 is paper, and −1 is none. Changing the palette recolours the same design. New ornament must take its colours from slots too.
+- Band widths are multiples of u, under the sidebar's global width (60–150%). The width stays live on any border, so the small-text advice to narrow the border always works.
+- **Generated borders** come from a seed. Richness picks the number of bands, richer elements and stronger effects, and stays live while the border is generated. Picking a ready-made or saved border hides it; "Generate" brings it back. Sets saved before specs existed generate their spec once from their seed.
+- **Paths.** Rope, plait and the scrolling vine follow a path along each side: straight, wave or swag. Every side gets a whole number of waves, so curves end at the corners. A swag's loops hang towards the text and its studs sit on the outer side.
+- **Painted look.** Dark keylines with the colour a hair off-register, light from the top left, a drop shadow for the border and for its ornament, patterned grounds, gilt (gold slot with hatching and a bright and a dark edge), hand wobble and grain. The plait never casts a shadow at each crossing: that made the strands look piled up. Effects are kept gentle; too much reads as a filter.
+- **The rope** is rounded bars at 57° stacked along the path. On a bend the pieces become trapezoids that share their cut lines, so there are no gaps outside a curve and no pile-ups inside it.
+- **Nothing overhangs.** Corner pieces, capitals and placed pieces (boss, rosette, medallion, cartouche) stay inside the border's own width, so text layout never changes. A piece's largest size is "as wide as the border".
+- SVG ids inside a border carry a prefix hashed from everything that shapes it, so two different borders on one page never share a gradient or filter.
 
 ### Palettes
 - Chromolith, Gothic, Marian, Red and black, and Requiem.
@@ -67,6 +73,10 @@ The one exception is card size. Cards get framed after printing, so the user typ
   - Sidebar sections use `<details>`.
   - Sliders have plain-word ends ("Simple / Ornate").
   - Choices are tiles that preview what they make, for example shape icons and initial samples.
+- **The border designer** ("Create your own") is a full view over the desk. The canvas shows the side or center card at true size and pans and zooms, with shortcuts to a corner, a side, the bottom and the chosen band. The left menu has bands, colours, effects, corners and pieces, the bottom band, and notes. Every edit goes through the undo history, and "Cancel" puts the border back as it was.
+  - Start from the active border, a ready-made one, or a generated one.
+  - Saved borders keep their name and the palette they were made in, live in their own storage key so they outlast a set, and appear in the sidebar's chooser after the ready-made ones. The saved set file carries the active border, so a set opens with it on another computer.
+  - Busyness notes warn, never block: a border that takes too much of the card, several detailed bands side by side, or effects strong enough to look like a filter. Each note says what to change.
 - **On the altar:**
   - Shows the cards cloned into SVG frames (gilt crest, gilt, walnut) on linen against red damask.
   - Frames are never printed.
@@ -78,4 +88,5 @@ The one exception is card size. Cards get framed after printing, so the user typ
 - No build, no backend, classic `<script>` tags, so it runs from `file://`. Fonts come from Google Fonts.
 - Everything loaded from storage or a file passes through `sanitize`, which checks enums, ranges and a colour regex. Every new state key needs an entry in `ENUMS` or `RANGES`.
 - If a new state key affects layout, add it to the layout key in `render()`. Otherwise the text won't re-fit.
+- Border code lives in `border.js` and the designer in `designer.js`. Load order: `text.js`, `art.js`, `border.js`, `app.js`, `designer.js`.
 - `node test.js` checks the non-trivial logic. Add one assert per new piece of geometry.
