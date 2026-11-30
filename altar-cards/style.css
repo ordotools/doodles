@@ -104,6 +104,30 @@ main { position: relative; }
 #dcontrols { flex: 1; }
 .dfoot { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 0 14px; background: var(--ui); border-top: 1px solid var(--line); }
 .dfoot button { flex: 1; }
+#dcontrols { margin-top: 12px; border-top: 1px solid var(--line); }
+.dbands { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.dband { display: flex; align-items: center; gap: 4px; }
+.dband label { flex: 1; position: relative; cursor: pointer; min-width: 0; }
+.dband input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.dband span { display: block; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; background: #f7f8f5; overflow: hidden; }
+.dband input:checked + span { border-color: var(--accent); background: var(--accent-2); }
+.dband input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dband svg { display: block; width: 100%; height: 28px; }
+.dband button { padding: 1px 8px; }
+.dpair { display: flex; gap: 6px; }
+.dpair button { flex: 1; margin-top: 8px; }
+.tiles.els { grid-template-columns: repeat(3, 1fr); }
+.tiles.three { grid-template-columns: repeat(3, 1fr); }
+.tiles.five { grid-template-columns: repeat(5, 1fr); }
+.tiles.five span { font-size: 12px; padding: 6px 1px 4px; }
+.dsw { gap: 6px; }
+.dsw span { width: 24px; height: 24px; }
+.dpiece { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px 6px; margin-top: 10px; }
+.dpiece .row { margin-top: 6px; }
+.dpiece .row button { padding: 1px 8px; }
+.dnotes { margin: 8px 0 0; padding-left: 18px; color: var(--warn); font-size: 13.5px; }
+.dnotes li + li { margin-top: 4px; }
+.dnotes.ok { list-style: none; padding: 0; color: var(--mute); }
 #dcanvas { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--desk); }
 #dsvg { flex: 1; min-height: 0; width: 100%; display: block; cursor: grab; touch-action: none; }
 #dsvg.panning { cursor: grabbing; }

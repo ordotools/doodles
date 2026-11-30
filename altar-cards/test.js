@@ -141,4 +141,6 @@ const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: ['rope', 'plait', 'scro
 const t0 = Date.now(); B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5); assert.ok(Date.now() - t0 < 150, 'borderSVG under 150 ms');
 const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg.match(/stroke="#2a2521"/g) || []).length; // capitals are painted too
 assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
+const dots = d => (B.borderSVG(B.cleanSpec({ ...off, bands: [{ ...ds.bands[0], el: 'dots', density: d }] }), pal, 'square', 700, 900, 300).svg.match(/<circle/g) || []).length;
+assert.ok(dots(1) > dots(0.5) && dots(0.5) > dots(0), 'density spaces dots');
 console.log('ok');

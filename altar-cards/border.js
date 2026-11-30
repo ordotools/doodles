@@ -428,10 +428,10 @@
     return out;
   }
 
-  function motifRing(shape, W, H, c, w, motif, colors, blocks, Q) {
+  function motifRing(shape, W, H, c, w, motif, colors, blocks, Q, density = 0.5) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1];
-    const M = MOTIFS[motif] || MOTIFS.plain;
-    let o = segs.map(seg => along(seg, M.tile * w, w / 2, (L, i) => M.draw(L, w, colors, i, Q))).join('');
+    const M = MOTIFS[motif] || MOTIFS.plain, tile = M.tile * w * (motif === 'dots' || motif === 'beads' ? 1.6 - 1.2 * density : 1); // density spaces dots and beads
+    let o = segs.map(seg => along(seg, tile, w / 2, (L, i) => M.draw(L, w, colors, i, Q))).join('');
     if (blocks) for (const [x, y] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]]) {
       o += Q.paint(a => `<rect x="${f(x - w / 2)}" y="${f(y - w / 2)}" width="${f(w)}" height="${f(w)}" ${a}/>`, colors.fg) + Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(w * 0.2)}" ${a}/>`, '#fff');
     }
@@ -465,7 +465,7 @@
       s += groundSVG(b, pal, ring(d) + ring(d + w), ring(d + e), ring(d + w - e), idp, u, use);
       const c = colorsOf(pal, b);
       if (b.el === 'rope') use.rope = true;
-      s += `<g${S}>${PATH_ELEMENTS.includes(b.el) ? pathBand(b, shape, W, H, d + w / 2, w, c, Q) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, blocks, Q)}</g>`;
+      s += `<g${S}>${PATH_ELEMENTS.includes(b.el) ? pathBand(b, shape, W, H, d + w / 2, w, c, Q) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, blocks, Q, b.density)}</g>`;
       rules.push(d);
       d += w;
     }

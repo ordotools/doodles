@@ -1,7 +1,7 @@
 'use strict';
 // The border designer: a full view over the desk. It edits state.border.spec through commit(), so undo covers it.
 const dsec = $('#designer'), dsvg = $('#dsvg');
-let dOpen = false, dSnap = null, dWhich = 'side', dVB = null, dRaf = 0, dStep = -1, dSeed0 = 0, dEdited = false, dBand = 0;
+let dOpen = false, dSnap = null, dWhich = 'side', dVB = null, dRaf = 0, dStep = -1, dSeed0 = 0, dEdited = false, dBand = 0, dDirty = true;
 
 const dSheet = () => geometry().sheets.find(s => s.page === dWhich);
 // inset of the border and the frieze height, in face px
@@ -18,9 +18,10 @@ function drawDesigner() {
   dsvg.innerHTML = `<rect width="${f2(face.W)}" height="${f2(face.H)}" fill="${state.paper.color}"/><g class="dink">${face.svg}${arches}</g>`;
   if (!dVB) dZoomTo('whole');
   dSideSync();
-  if (typeof dControlsSync === 'function') dControlsSync();
+  if (dDirty) dBuildControls(); else dNotes();
 }
-function redrawDesigner() { if (dOpen && !dRaf) dRaf = requestAnimationFrame(drawDesigner); }
+// rebuild = false while a slider is being dragged, so the controls stay put under the pointer
+function redrawDesigner(rebuild = true) { if (rebuild) dDirty = true; if (dOpen && !dRaf) dRaf = requestAnimationFrame(drawDesigner); }
 
 // ---------- pan and zoom: the svg's viewBox is the view ----------
 const dApplyVB = () => dsvg.setAttribute('viewBox', `${f2(dVB.x)} ${f2(dVB.y)} ${f2(dVB.w)} ${f2(dVB.h)}`);
@@ -122,7 +123,8 @@ function openDesigner() {
   dSnap = structuredClone(state.border);
   dOpen = true; dStep = -1; dEdited = false; dSeed0 = state.border.seed + 1; dVB = null;
   dsec.hidden = false;
-  if (typeof dBuildControls === 'function') dBuildControls();
+  dBand = 0;
+  dDirty = true;
   drawDesigner();
 }
 function closeDesigner(keep) {
@@ -137,4 +139,123 @@ function closeDesigner(keep) {
 $('#designBorder').addEventListener('click', openDesigner);
 $('#dUse').addEventListener('click', () => closeDesigner(true));
 $('#dCancel').addEventListener('click', () => closeDesigner(false));
+
+// ---------- the controls: bands, colours, effects, corners and pieces, bottom, notes ----------
+const dctl = $('#dcontrols'), dPreviews = new Map(), dOpenSecs = new Set(['Bands']);
+let dAddKind = 'boss', dAddAt = 'sides';
+const EL_NAMES = { plain: 'Plain', dots: 'Dots', beads: 'Beads', florets: 'Florets', rosette: 'Rosettes', meander: 'Key', chevron: 'Chevrons', twist: 'Twist', vine: 'Sprig', laurel: 'Laurel', checker: 'Checks', scallop: 'Scallops', rope: 'Rope', plait: 'Plait', scroll: 'Vine' };
+const SLOT_NAMES = { '-1': 'None', 0: 'Main colour', 1: 'Second colour', 2: 'Accent', 3: 'Dark', 4: 'Light', 5: 'Gold', 9: 'Paper' };
+const PIECE_NAMES = { boss: 'Boss', rosette: 'Rosette', medallion: 'Medallion', cartouche: 'Cartouche' }, PLACE_NAMES = { sides: 'Sides', top: 'Top', bottom: 'Bottom' };
+
+// a band drawn as a short strip: the top edge of a small square border, cropped
+function dStrip(band, vb, wpx, hpx) {
+  const pal = PALETTES[state.border.palette], fx = state.border.spec.fx;
+  const sp = Border.cleanSpec({ fx: { ...fx, wobble: 0, grain: 0 }, corner: 'none', bands: [{ ...band, w: 0.06 }] });
+  return memo(dPreviews, JSON.stringify([sp, state.border.palette, vb]), () => `<svg width="${wpx}" height="${hpx}" viewBox="${vb}" aria-hidden="true">${Border.borderSVG(sp, pal, 'square', 400, 300, 200, 1).svg}</svg>`);
+}
+const esc = Latin.esc;
+const dTiles = (sp, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label, inner = '']) =>
+  `<label title="${esc(label)}"><input type="radio" name="${sp}" data-sp="${sp}" value="${v}"${v === cur ? ' checked' : ''}><span>${inner}${esc(label)}</span></label>`).join('') + '</div>';
+const dLocalTiles = (name, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label]) =>
+  `<label><input type="radio" name="${name}" value="${v}"${v === cur ? ' checked' : ''}><span>${esc(label)}</span></label>`).join('') + '</div>';
+function dSwatches(label, sp, cur, none) {
+  const pal = PALETTES[state.border.palette], fill = k => (k < 0 ? 'repeating-linear-gradient(45deg,#fff 0 3px,#c9cdc6 3px 5px)' : k === 9 ? state.paper.color : Border.col(pal, k));
+  return `<div class="field"><span class="lbl">${label}</span><div class="swatches dsw">` + [...(none ? [-1] : []), 0, 1, 2, 3, 4, 5, 9].map(k =>
+    `<label title="${SLOT_NAMES[k]}"><input type="radio" name="${sp}" data-sp="${sp}" data-num value="${k}"${k === cur ? ' checked' : ''} aria-label="${label}: ${SLOT_NAMES[k]}"><span style="background:${fill(k)}"></span></label>`).join('') + '</div></div>';
+}
+const dSlider = (label, sp, v, lo, hi, step, ends, neg) =>
+  `<label class="field"><span class="lbl">${label}</span><input type="range" data-sp="${sp}"${neg ? ' data-neg' : ''} min="${lo}" max="${hi}" step="${step}" value="${neg ? -v : v}"><span class="ends"><i>${ends[0]}</i><i>${ends[1]}</i></span></label>`;
+const dSection = (name, body) => `<details data-sec="${name}"${dOpenSecs.has(name) ? ' open' : ''}><summary>${name}</summary>${body}</details>`;
+const elTiles = (sp, band) => dTiles(sp, band.el, Border.ELEMENTS.map(el => [el, EL_NAMES[el], dStrip({ ...band, el, curve: band.curve === 'swag' && el !== 'rope' ? 'straight' : band.curve }, '60 3 48 18', 64, 24)]), 'els');
+
+function dBuildControls() {
+  dDirty = false;
+  const sp = state.border.spec, pal = PALETTES[state.border.palette], n = sp.bands.length;
+  dBand = Math.min(dBand, n - 1);
+  const b = sp.bands[dBand], P = `bands.${dBand}.`, path = Border.PATH_ELEMENTS.includes(b.el);
+  const list = sp.bands.map((x, i) => `<div class="dband"><label><input type="radio" name="dband" value="${i}"${i === dBand ? ' checked' : ''} aria-label="Band ${i + 1}, ${EL_NAMES[x.el]}"><span>${dStrip(x, '60 5 93 14', 186, 28)}</span></label>` +
+    `<button data-act="up" data-i="${i}" title="Move out" aria-label="Move band ${i + 1} out"${i ? '' : ' disabled'}>↑</button><button data-act="down" data-i="${i}" title="Move in" aria-label="Move band ${i + 1} in"${i < n - 1 ? '' : ' disabled'}>↓</button></div>`).join('');
+  const bands = `<p class="note">Outside edge at the top, inside edge at the bottom.</p><div class="dbands">${list}</div>` +
+    `<div class="dpair"><button data-act="add"${n >= 6 ? ' disabled' : ''}>Add a band</button><button data-act="remove"${n <= 1 ? ' disabled' : ''}>Remove</button></div>` +
+    `<div class="field"><span class="lbl">Pattern</span>${elTiles(P + 'el', b)}</div>` +
+    dSlider('Width', P + 'w', b.w, 0.012, 0.09, 0.001, ['Narrow', 'Wide']) +
+    dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches('Main', P + 'fg', b.fg) + dSwatches('Second', P + 'fg2', b.fg2) +
+    `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
+    (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ['swag', 'Swag']], 'three')}</div>` +
+      (b.curve !== 'straight' ? dSlider('Waves', P + 'period', b.period, -8, -1.5, 0.1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
+    (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
+    (['scroll', 'dots', 'beads'].includes(b.el) ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
+  const colours = `<div class="tiles pal">` + Object.entries(PALETTES).map(([k, p]) => `<label><input type="radio" name="dpalette" value="${k}"${k === state.border.palette ? ' checked' : ''}><span>${p.name}<i>${[p.rubric, ...p.colors.slice(0, 4)].map(c => `<b style="background:${c}"></b>`).join('')}</i></span></label>`).join('') + '</div>' +
+    `<button class="wide" data-act="comp">Complementary colour for this band</button>`;
+  const fx = [['Outlines', 'keyline', ['None', 'Strong']], ['Light and shade', 'shade', ['Flat', 'Modelled']], ['Shadow', 'shadow', ['None', 'Deep']], ['Hand wobble', 'wobble', ['None', 'Loose']], ['Grain', 'grain', ['None', 'Heavy']]]
+    .map(([l, k, e]) => dSlider(l, 'fx.' + k, sp.fx[k], 0, 1, 0.01, e)).join('');
+  const pieces = `<div class="field"><span class="lbl">Corners</span>${dTiles('corner', sp.corner, [['block', 'Block'], ['boss', 'Boss'], ['rosette', 'Rosette'], ['capitals', 'Capitals'], ['none', 'None']], 'five')}</div>` +
+    (sp.corner === 'capitals' && state.paper.shape === 'square' ? '<p class="note">Capitals need an arched shape; square cards get blocks.</p>' : '') +
+    sp.pieces.map((p, i) => `<div class="dpiece"><div class="row"><b>${PIECE_NAMES[p.kind]}, ${PLACE_NAMES[p.at].toLowerCase()}</b><button data-act="rmp" data-i="${i}">Remove</button></div>` +
+      dSlider('Size', `pieces.${i}.size`, p.size, 0.3, 1, 0.01, ['Small', 'Full']) + dSlider('Turn', `pieces.${i}.rot`, p.rot, -180, 180, 15, ['−180°', '180°']) + '</div>').join('') +
+    (sp.pieces.length < 6 ? `<div class="field"><span class="lbl">Add a piece</span>${dLocalTiles('dpkind', dAddKind, Object.entries(PIECE_NAMES))}${dLocalTiles('dpat', dAddAt, Object.entries(PLACE_NAMES), 'three')}<button class="wide" data-act="addp">Add a piece</button></div>` : '');
+  const z = sp.frieze;
+  const bottom = `<label class="check"><input type="checkbox" data-act="frieze"${z ? ' checked' : ''}> A band across the bottom</label>` +
+    (z ? `<div class="field"><span class="lbl">Pattern</span>${elTiles('frieze.el', { ...b, ...z, curve: 'straight' })}</div>` + dSwatches('Ground', 'frieze.bg', z.bg, true) + dSwatches('Main', 'frieze.fg', z.fg) + dSwatches('Second', 'frieze.fg2', z.fg2) : '');
+  const top = $('#dside').scrollTop;
+  dctl.innerHTML = dSection('Bands', bands) + dSection('Colours', colours) + dSection('Effects', fx) + dSection('Corners and pieces', pieces) + dSection('Bottom', bottom) +
+    dSection('Notes', '<ul class="dnotes" id="dnotes"></ul>');
+  $('#dside').scrollTop = top;
+  dNotes();
+}
+function dNotes() {
+  const el = $('#dnotes'), notes = Border.busyness(state.border.spec, state.border.width);
+  if (!el) return;
+  el.classList.toggle('ok', !notes.length);
+  el.innerHTML = notes.length ? notes.map(t => `<li>${esc(t)}</li>`).join('') : '<li>Nothing too busy.</li>';
+}
+// any edit makes the border the user's own; a saved border keeps its name until it's saved again
+function dTouched() {
+  const b = state.border;
+  dEdited = true;
+  if (b.origin !== 'saved') { if (b.origin !== 'custom') b.name = ''; b.origin = 'custom'; }
+}
+function dDone() {
+  state.border.spec = Border.cleanSpec(state.border.spec);
+  commit();
+  syncControls();
+  redrawDesigner(true);
+}
+dctl.addEventListener('toggle', e => { const s = e.target.dataset.sec; if (s) e.target.open ? dOpenSecs.add(s) : dOpenSecs.delete(s); }, true);
+dctl.addEventListener('input', e => {
+  const el = e.target;
+  if (el.type !== 'range' || !el.dataset.sp) return;
+  setK(state.border.spec, el.dataset.sp, el.dataset.neg != null ? -el.value : +el.value);
+  dTouched();
+  redrawDesigner(false);
+});
+dctl.addEventListener('change', e => {
+  const el = e.target, sp = state.border.spec;
+  if (el.name === 'dband') { dBand = +el.value; redrawDesigner(true); return; }
+  if (el.name === 'dpkind') { dAddKind = el.value; return; }
+  if (el.name === 'dpat') { dAddAt = el.value; return; }
+  if (el.name === 'dpalette') { state.border.palette = el.value; commit(); dcTiles(); syncControls(); redrawDesigner(true); return; }
+  if (el.dataset.act === 'frieze') { sp.frieze = el.checked ? { el: 'rosette', bg: 3, fg: 2, fg2: 4 } : null; dTouched(); dDone(); return; }
+  if (!el.dataset.sp) return;
+  if (el.type !== 'range') setK(sp, el.dataset.sp, el.dataset.num != null ? +el.value : el.value);
+  const b = sp.bands[dBand]; // a wave or swag with no height would look straight
+  if (el.dataset.sp.endsWith('.curve') && el.value !== 'straight' && b && !b.amp) b.amp = 0.2;
+  dTouched();
+  dDone();
+});
+dctl.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const sp = state.border.spec, i = +btn.dataset.i, a = btn.dataset.act, bs = sp.bands;
+  if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; [bs[i], bs[j]] = [bs[j], bs[i]]; dBand = j; }
+  else if (a === 'add') { bs.splice(dBand + 1, 0, structuredClone(bs[dBand])); dBand++; }
+  else if (a === 'remove') { bs.splice(dBand, 1); dBand = Math.max(0, dBand - 1); }
+  else if (a === 'comp') { const b = bs[dBand]; b.fg = Border.complement(PALETTES[state.border.palette], b.bg >= 0 ? b.bg : b.fg); }
+  else if (a === 'addp') sp.pieces.push({ kind: dAddKind, at: dAddAt, size: 0.8, rot: 0 });
+  else if (a === 'rmp') sp.pieces.splice(i, 1);
+  else return;
+  dTouched();
+  dDone();
+});
+
 if (location.hash === '#border') openDesigner();
