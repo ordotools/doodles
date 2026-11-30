@@ -126,4 +126,19 @@ for (const [shape, W, H] of [['square', 288, 288], ['pointed', 1700, 1250], ['ro
   assert.strictEqual(pl.length, 3);
   assert.ok(pl.every(p => p.r > 0 && p.r <= (o.inset - 0.03 * u) / 2 + 1e-9), shape + ' pieces stay inside the border');
 }
+// painted generator, built-in borders, busyness notes, complementary colours, saved-border cleaning, speed
+assert.ok(B.genBorder(3, 0.95).fx.keyline > 0 && B.genBorder(3, 0.95).bands.some(b => B.PATH_ELEMENTS.includes(b.el) || b.bg === 5));
+assert.strictEqual(B.BUILTIN.length, 4);
+assert.ok(B.BUILTIN.every(e => JSON.stringify(B.cleanSpec(e.spec)) === JSON.stringify(e.spec)), 'built-ins are clean');
+assert.deepStrictEqual(B.busyness(B.BUILTIN.find(e => e.id === 'simple-rule').spec, 1), []);
+const busy = B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'plait', w: 0.06 })) });
+assert.strictEqual(B.busyness(busy, 1).length, 2);
+const lp = A.PALETTES.letterpress; assert.ok([0, 1, 2, 3, 4, 5].includes(B.complement(lp, 1)));
+assert.notStrictEqual(B.complement(A.PALETTES.chromolith, 0), 0);
+assert.deepStrictEqual(B.cleanLibrary([{ id: 'x', name: '  ', spec: null }, 'junk']), [{ id: 'x', name: 'Untitled border', spec: ds }]);
+// speed: heaviest border on the largest center card
+const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: ['rope', 'plait', 'scroll'].map(el => ({ ...ds.bands[0], el, w: 0.05, curve: 'wave' })) });
+const t0 = Date.now(); B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5); assert.ok(Date.now() - t0 < 150, 'borderSVG under 150 ms');
+const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg.match(/stroke="#2a2521"/g) || []).length; // capitals are painted too
+assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
 console.log('ok');

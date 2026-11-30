@@ -336,7 +336,8 @@
   function genBorder(seed, richness) {
     const r = rng(seed), pick = a => a[Math.floor(r() * a.length)];
     const n = richness < 0.2 ? 1 : richness < 0.45 ? 2 : richness < 0.75 ? 3 : 4;
-    const bands = [{ motif: pick(richness < 0.3 ? ['dots', 'laurel', 'beads', 'chevron'] : ['meander', 'meander', 'twist', 'vine', 'laurel', 'chevron']), w: 0.05 }];
+    const main = richness < 0.3 ? ['dots', 'laurel', 'beads', 'chevron'] : richness <= 0.45 ? ['meander', 'meander', 'twist', 'vine', 'laurel', 'chevron'] : ['rope', 'plait', 'scroll', 'twist', 'meander', 'laurel'];
+    const bands = [{ motif: pick(main), w: 0.05 }];
     if (n >= 2) bands.unshift({ motif: pick(['florets', 'dots', 'beads', 'checker', 'scallop']), w: 0.032 });
     if (n >= 3) bands.push({ motif: pick(['dots', 'beads', 'scallop', 'checker']), w: 0.02 });
     if (n >= 4) bands.unshift({ motif: pick(['checker', 'dots', 'plain']), w: 0.016 });
@@ -351,11 +352,61 @@
     const k = roles(), rs = rng(seed ^ 0x5eed);
     const capitals = richness > 0.35 && r() < 0.8;
     const frieze = richness > 0.5 && r() < 0.7 ? { el: pick(['rosette', 'rosette', 'florets']), bg: k[0] === 4 ? 3 : k[0], fg: k[1], fg2: k[2] } : null;
+    // painted extras come from their own stream, so the picks above stay put
+    const rp = rng(seed ^ 0xfa1e), pk = a => a[Math.floor(rp() * a.length)], q = (lo, hi, d) => +(lo + rp() * (hi - lo)).toFixed(d);
+    const out = bands.map(b => {
+      const o = band({ el: b.motif, w: b.w, bg: b.bg, fg: b.fg, fg2: b.fg2, seed: Math.floor(rs() * 2 ** 31) });
+      if (o.bg >= 0 && rp() < 0.5 * richness) o.ground = pk(['diamond', 'dots']);
+      if (PATH_ELEMENTS.includes(o.el)) {
+        Object.assign(o, { w: 0.06, curve: pk(o.el === 'rope' ? ['straight', 'wave', 'swag'] : ['straight', 'wave']), period: q(2.6, 4, 2), amp: q(0.15, 0.25, 3), density: q(0.3, 0.7, 2) });
+        o.size = o.el === 'rope' ? q(0.45, 0.6, 2) : o.el === 'plait' ? 0.9 : 1;
+        if (o.el === 'rope') o.fg = 5;
+      }
+      return o;
+    });
+    if (richness > 0.5 && out.length > 1 && rp() < 0.6) out[0].bg = 5;
+    const fs = 0.4 + 0.6 * richness;
     return {
-      v: 1, palette: 'chromolith', fx: { keyline: 0, shade: 0, shadow: 0, wobble: 0, grain: 0 },
-      bands: bands.map(b => band({ el: b.motif, w: b.w, bg: b.bg, fg: b.fg, fg2: b.fg2, seed: Math.floor(rs() * 2 ** 31) })),
-      corner: capitals ? 'capitals' : 'block', pieces: [], frieze,
+      v: 1, palette: 'chromolith', fx: { keyline: fs, shade: 0.8 * fs, shadow: 0.7 * fs, wobble: 0.35 * fs, grain: 0.35 * fs },
+      bands: out, corner: capitals ? 'capitals' : 'block', pieces: [], frieze,
     };
+  }
+
+  // ---------- Built-in borders: listed first in the chooser, never overwritten ----------
+  const PAINTED = { keyline: 1, shade: 0.8, shadow: 0.7, wobble: 0.35, grain: 0.35 };
+  const giltDots = band({ el: 'dots', w: 0.022, bg: 5, fg: 2, fg2: 3, seed: 1 }), beads = band({ el: 'beads', w: 0.02, bg: 2, fg: 4, fg2: 3, seed: 3 });
+  const BUILTIN = [
+    { id: 'gilt-plait', name: 'Gilt plait', spec: { fx: PAINTED, corner: 'block', bands: [giltDots, band({ el: 'plait', w: 0.06, bg: 3, fg: 2, fg2: 4, ground: 'dots', size: 1, seed: 2 }), beads] } },
+    { id: 'rope-swag', name: 'Rope swag', spec: { fx: PAINTED, corner: 'boss', bands: [giltDots, band({ el: 'rope', w: 0.065, bg: 0, fg: 5, fg2: 2, ground: 'diamond', curve: 'swag', period: 2.6, amp: 0.2, size: 0.42, seed: 5 }), beads] } },
+    { id: 'scrolling-vine', name: 'Scrolling vine', spec: { fx: PAINTED, corner: 'rosette', bands: [giltDots, band({ el: 'scroll', w: 0.065, bg: 0, fg: 1, fg2: 2, ground: 'diamond', density: 0.5, seed: 9 }), beads] } },
+    { id: 'simple-rule', name: 'Simple rule', spec: { fx: { keyline: 0.6, shade: 0.5, shadow: 0.3, wobble: 0.2, grain: 0.2 }, corner: 'block', bands: [band({ el: 'dots', w: 0.02, bg: 3, fg: 4, fg2: 2, seed: 4 })] } },
+  ].map(e => ({ ...e, spec: cleanSpec(e.spec) }));
+
+  // ---------- Busyness: quiet notes that name what to change ----------
+  const DETAILED = ['rope', 'plait', 'scroll', 'vine', 'meander', 'twist', 'laurel', 'rosette', 'florets'];
+  function busyness(spec, width = 1) {
+    const out = [], fx = spec.fx;
+    if (spec.bands.reduce((a, b) => a + b.w, 0) * width > 0.16) out.push('The border takes a lot of the card, so the text will be small. Narrow a band or remove one.');
+    let run = 0, most = 0;
+    for (const b of spec.bands) { run = DETAILED.includes(b.el) ? run + 1 : 0; most = Math.max(most, run); }
+    if (most >= 3) out.push('Several detailed bands sit together. Make one of them plain or dots.');
+    if (fx.shade + fx.shadow + fx.wobble + fx.grain > 3.2) out.push('The effects are strong enough to look like a filter. Ease one of them off.');
+    return out;
+  }
+  // The slot (0-5) whose hue is furthest round the colour wheel from this one; ties go to the more saturated.
+  function complement(pal, slot) {
+    const [h0] = toHsl(col(pal, slot) === 'none' ? '#ffffff' : col(pal, slot));
+    let best = slot, bd = 0, bs = -1;
+    for (let i = 0; i <= 5; i++) {
+      const [h, s] = toHsl(col(pal, i)), d = Math.min(Math.abs(h - h0), 360 - Math.abs(h - h0));
+      if (d > bd + 1e-9 || (Math.abs(d - bd) <= 1e-9 && d > 0 && s > bs)) { best = i; bd = d; bs = s; }
+    }
+    return best;
+  }
+  // Saved borders from storage or a file: at most 100, each { id, name, spec } and cleaned.
+  function cleanLibrary(raw) {
+    return (Array.isArray(raw) ? raw : []).filter(e => obj(e) && typeof e.id === 'string' && /^[\w-]{1,40}$/.test(e.id)).slice(0, 100)
+      .map(e => ({ id: e.id, name: (typeof e.name === 'string' && e.name.trim().slice(0, 60)) || 'Untitled border', spec: cleanSpec(e.spec) }));
   }
 
   // The band centreline at inset c as four polylines: left (upward), top or arch, right (downward), bottom (leftward).
@@ -423,9 +474,12 @@
     const B = d, bw = B - m0, C = pal.colors;
     if (caps) {
       const sy = topY(shape, W, (m0 + B) / 2, (m0 + B) / 2), h = bw * 1.3, y0 = sy - h * 0.5;
-      const cap = x => `<g transform="translate(${f(x)} ${f(y0)})"><rect width="${f(bw)}" height="${f(h * .22)}" fill="${C[3]}"/><rect x="${f(bw * .08)}" y="${f(h * .22)}" width="${f(bw * .84)}" height="${f(h * .58)}" fill="${C[0]}"/><circle cx="${f(bw * .22)}" cy="${f(h * .38)}" r="${f(bw * .12)}" fill="${C[2]}"/><circle cx="${f(bw * .78)}" cy="${f(h * .38)}" r="${f(bw * .12)}" fill="${C[2]}"/><ellipse cx="${f(bw / 2)}" cy="${f(h * .56)}" rx="${f(bw * .13)}" ry="${f(h * .2)}" fill="${C[1]}"/><rect y="${f(h * .8)}" width="${f(bw)}" height="${f(h * .2)}" fill="${C[3]}"/></g>`;
-      const base = x => `<g transform="translate(${f(x)} ${f(H - B)})"><rect width="${f(bw)}" height="${f(bw)}" fill="${C[3]}"/><rect x="${f(bw * .14)}" y="${f(bw * .14)}" width="${f(bw * .72)}" height="${f(bw * .72)}" fill="${C[0]}"/><circle cx="${f(bw / 2)}" cy="${f(bw / 2)}" r="${f(bw * .2)}" fill="${C[2]}"/></g>`;
-      s += cap(m0) + cap(W - B) + base(m0) + base(W - B);
+      const rect = (x, y, w, h, fill) => Q.paint(a => `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" ${a}/>`, fill);
+      const dot = (x, y, rr, fill) => Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rr)}" ${a}/>`, fill, shine);
+      const cap = x => `<g transform="translate(${f(x)} ${f(y0)})">` + rect(0, 0, bw, h * .22, C[3]) + rect(bw * .08, h * .22, bw * .84, h * .58, C[0]) + dot(bw * .22, h * .38, bw * .12, C[2]) + dot(bw * .78, h * .38, bw * .12, C[2]) +
+        Q.paint(a => `<ellipse cx="${f(bw / 2)}" cy="${f(h * .56)}" rx="${f(bw * .13)}" ry="${f(h * .2)}" ${a}/>`, C[1], shine) + rect(0, h * .8, bw, h * .2, C[3]) + '</g>';
+      const base = x => `<g transform="translate(${f(x)} ${f(H - B)})">` + rect(0, 0, bw, bw, C[3]) + rect(bw * .14, bw * .14, bw * .72, bw * .72, C[0]) + dot(bw / 2, bw / 2, bw * .2, C[2]) + '</g>';
+      s += `<g${S}>${cap(m0) + cap(W - B) + base(m0) + base(W - B)}</g>`;
     }
     let fb = 0, farea = '';
     if (spec.frieze) {
@@ -475,7 +529,7 @@
     };
   }
 
-  const API = { sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
+  const API = { BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
