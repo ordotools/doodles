@@ -1,5 +1,6 @@
 'use strict';
-const { PALETTES, PAPERS, genBorder, borderSVG, archCarve, dropCap, frameSVG, topY, hash, eighth } = Art;
+const { PALETTES, PAPERS, archCarve, dropCap, frameSVG, topY, hash, eighth } = Art;
+const { genBorder, borderSVG } = Border;
 const $ = s => document.querySelector(s);
 const PX = 96, PT = 96 / 72;            // CSS px per inch, per point
 const KEY = 'cartagloria.v1', IMGKEY = 'cartagloria.images.v1';
@@ -227,7 +228,7 @@ function sheetHTML(s, si, spec, pal) {
   if (single(s)) {
     // one frame round the whole card; the columns sit inside it, split by a narrow band, a line, or a gap
     const o = memo(borderCache, JSON.stringify([spec, state.border.palette, 'square', fw, fh, u]), () => borderSVG(spec, pal, 'square', fw, fh, u));
-    const div = Art.dividerSVG(spec, pal, state.border.divider, u), y = o.inset, h = fh - 2 * o.inset - o.bottom;
+    const div = Border.dividerSVG(spec, pal, state.border.divider, u), y = o.inset, h = fh - 2 * o.inset - o.bottom;
     const inner = fw - 2 * o.inset - (s.panels.length - 1) * div.w, total = s.panels.reduce((a, g) => a + g.w, 0);
     let x = o.inset;
     boxes = s.panels.map((g, i) => {

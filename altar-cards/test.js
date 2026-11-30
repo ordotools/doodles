@@ -2,6 +2,9 @@
 const assert = require('assert');
 const L = require('./text.js');
 const A = require('./art.js');
+const B = require('./border.js');
+assert.strictEqual(typeof A.walker, 'function');
+assert.ok(!('borderSVG' in A), 'border code lives in border.js');
 
 const hy = w => L.hyphenate(w, '-');
 assert.strictEqual(hy('principio'), 'prin-ci-pio');
@@ -31,13 +34,13 @@ assert.ok(Math.abs(c.reduce((y, s) => y + s.h, 0) - (A.topY('round', 600, 40, 40
 assert.strictEqual(A.archCarve('square', 600, 40, 520, 0), null);
 
 // border generator is deterministic per seed and always has a main band
-const b1 = A.genBorder(42, 0.9), b2 = A.genBorder(42, 0.9);
+const b1 = B.genBorder(42, 0.9), b2 = B.genBorder(42, 0.9);
 assert.deepStrictEqual(b1, b2);
-assert.ok(A.genBorder(1, 0).bands.length === 1);
+assert.ok(B.genBorder(1, 0).bands.length === 1);
 
 // single-frame center card: every divider has a width and draws inside its strip
 for (const k of ['band', 'rule', 'gap']) {
-  const dv = A.dividerSVG({ ...b1, width: 1 }, A.PALETTES.chromolith, k, 300);
+  const dv = B.dividerSVG({ ...b1, width: 1 }, A.PALETTES.chromolith, k, 300);
   assert.ok(dv.w > 0 && typeof dv.draw(10, 10, 400) === 'string', k);
 }
 assert.strictEqual(A.columnArch('square', 200, 500, 300, A.PALETTES.chromolith), '');
