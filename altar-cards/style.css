@@ -91,6 +91,28 @@ button.quiet { background: transparent; color: var(--mute); }
 .tiles.dcs span { padding: 5px 3px 3px; }
 .tiles.dcs svg { width: 34px; height: 34px; }
 
+/* ---------- border designer: a full view over the desk ---------- */
+main { position: relative; }
+#designer { position: absolute; inset: 0; z-index: 6; display: flex; background: var(--ui); }
+#designer[hidden] { display: none; }
+#dside { width: 320px; padding-bottom: 0; display: flex; flex-direction: column; }
+.dtitle { margin: 12px 0 4px; font-size: 18px; }
+.dstart button { padding: 2px 12px; font-size: 17px; line-height: 1.1; }
+.dsave { display: flex; gap: 6px; margin: 10px 0 2px; }
+.dsave input { flex: 1; min-width: 0; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; background: #f7f8f5; }
+.dsave button[hidden] { display: none; }
+#dcontrols { flex: 1; }
+.dfoot { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 0 14px; background: var(--ui); border-top: 1px solid var(--line); }
+.dfoot button { flex: 1; }
+#dcanvas { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--desk); }
+#dsvg { flex: 1; min-height: 0; width: 100%; display: block; cursor: grab; touch-action: none; }
+#dsvg.panning { cursor: grabbing; }
+#dsvg .dink { mix-blend-mode: multiply; }
+.dbar .seg { flex: none; }
+.dbar .seg.small span { color: var(--ink); }
+.shortcuts { display: flex; gap: 6px; flex: none; }
+.shortcuts button { background: transparent; color: inherit; border-color: #7b8079; padding: 2px 9px; }
+
 /* ---------- workspace ---------- */
 .workbar { height: 44px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: #4f524c; color: #e6e8e3; font-size: 13.5px; position: relative; z-index: 2; }
 .hint { margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

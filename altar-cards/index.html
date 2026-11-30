@@ -142,6 +142,39 @@
       </div>
     </div>
   </section>
+
+  <section id="designer" hidden aria-label="Border designer">
+    <aside class="side" id="dside">
+      <div class="dhead">
+        <h2 class="dtitle">Your border</h2>
+        <div class="row dstart"><span>Start from another</span>
+          <span><button id="dPrev" aria-label="Previous border">‹</button> <button id="dNext" aria-label="Next border">›</button></span></div>
+        <div class="dsave">
+          <input id="dName" maxlength="60" placeholder="Name this border" aria-label="Border name">
+          <button id="dSave">Save</button>
+          <button id="dDelete" hidden>Delete</button>
+        </div>
+      </div>
+      <div id="dcontrols"></div>
+      <div class="dfoot">
+        <button id="dCancel">Cancel</button>
+        <button id="dUse" class="primary">Use this border</button>
+      </div>
+    </aside>
+    <div id="dcanvas">
+      <svg id="dsvg" preserveAspectRatio="xMidYMid meet" aria-label="Your border at full size"></svg>
+      <div class="workbar dbar">
+        <div class="seg small" id="dWhich">
+          <label><input type="radio" name="dwhich" value="side" checked><span>Side card</span></label>
+          <label><input type="radio" name="dwhich" value="center"><span>Center card</span></label>
+        </div>
+        <p class="hint">Scroll to zoom, drag to move, double-click to see it all.</p>
+        <div class="shortcuts" id="dZoom">
+          <button data-z="whole">Whole</button><button data-z="corner">Corner</button><button data-z="side">Side</button><button data-z="bottom">Bottom</button><button data-z="band">This band</button>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <div id="blockbar" hidden>
@@ -175,5 +208,6 @@
 <script src="art.js"></script>
 <script src="border.js"></script>
 <script src="app.js"></script>
+<script src="designer.js"></script>
 </body>
 </html>

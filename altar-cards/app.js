@@ -761,6 +761,7 @@ function refreshAll() {
   updateUndo();
   persist();
   render({ flip: true });
+  if (typeof redrawDesigner === 'function') redrawDesigner();
 }
 
 // ---------- stage interaction ----------
