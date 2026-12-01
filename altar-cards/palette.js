@@ -13,6 +13,7 @@ function openPalette() {
   pCur = { name, colors: [...colors], gold, rule, ink };
   pLocks = {}; pRecent = [pCur]; pSource = null; pPic = ''; pPics = new Map();
   pmod.hidden = false;
+  for (const el of document.body.children) if (el !== pmod) el.inert = true; // focus and clicks stay in the modal
   addEventListener('keydown', palKeys, true);
   palDraw();
   $('#palShuffle').focus();
@@ -27,6 +28,7 @@ function closePalette(use) {
     redrawDesigner(true);
   }
   pmod.hidden = true;
+  for (const el of document.body.children) el.inert = false;
   removeEventListener('keydown', palKeys, true);
 }
 function palShuffle() {
@@ -36,10 +38,11 @@ function palShuffle() {
   palDraw();
 }
 // While open, keys stay in the modal: undo, redo and the designer's shortcuts never reach the set underneath.
+// Space shuffles, except in a field or on a button, which it presses as usual (Shuffle's own press shuffles once).
 function palKeys(e) {
-  const t = e.target, typing = t.closest && t.closest('input, select, textarea, [contenteditable]');
+  const t = e.target, own = t.closest && t.closest('input, select, textarea, [contenteditable], button');
   if (e.key === 'Escape') { e.preventDefault(); closePalette(false); }
-  else if (e.key === ' ' && !typing) { e.preventDefault(); palShuffle(); }
+  else if (e.key === ' ' && !own) { e.preventDefault(); palShuffle(); }
   e.stopPropagation();
 }
 
@@ -91,14 +94,19 @@ $('#palSwatches').addEventListener('input', e => {
 $('#palSide').addEventListener('click', async e => {
   const btn = e.target.closest('button');
   if (!btn) return;
+  // the row is redrawn, so put focus back on the same control afterwards
+  const d = btn.dataset, again = d.slot != null ? `.lock[data-slot="${d.slot}"]` : d.recent != null ? `[data-recent="${d.recent}"]` : d.pic != null ? `[data-pic="${d.pic}"]` : '';
+  const refocus = () => { const el = again && pmod.querySelector(again); if (el) el.focus(); };
   if (btn.classList.contains('lock')) {
     const i = btn.dataset.slot;
     if (pLocks[i]) delete pLocks[i]; else pLocks[i] = slotHex(pCur, +i);
     palDraw();
+    refocus();
   } else if (btn.dataset.recent != null) {
     pCur = pRecent[+btn.dataset.recent];
     for (const i of Object.keys(pLocks)) pLocks[i] = slotHex(pCur, +i);
     palDraw();
+    refocus();
   } else if (btn.dataset.pic != null) {
     const id = btn.dataset.pic, tok = ++pTok;
     pPic = id;
@@ -106,6 +114,7 @@ $('#palSide').addEventListener('click', async e => {
     if (tok !== pTok) return;
     if (pSource && !pSource.length) pSource = null;
     palShuffle();
+    refocus();
   }
 });
 // A picture's main colours, once per picture per visit: drawn small onto a canvas, then clustered.
