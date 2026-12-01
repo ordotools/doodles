@@ -62,7 +62,7 @@ function dSetVB(x, y, w, h) { // grow the box to the canvas's proportions, so wh
 }
 function dZoomTo(k) {
   const s = dSheet(), e = EDGE * PX, W = s.cardW * PX - 2 * e, H = s.cardH * PX - 2 * e, { u, I, fb } = dMeasure(s), sp = state.border.spec;
-  const bi = Math.min(dBand, sp.bands.length - 1), d0 = (0.03 + sp.bands.slice(0, bi).reduce((a, x) => a + x.w, 0) * state.border.width) * u, w = sp.bands[bi].w * state.border.width * u;
+  const bi = Math.min(dBand, sp.bands.length - 1), d0 = (Border.SCALE.margin + sp.bands.slice(0, bi).reduce((a, x) => a + x.w, 0) * state.border.width) * u, w = sp.bands[bi].w * state.border.width * u;
   const r = {
     whole: [0, 0, W, H], corner: [0, 0, 2.5 * I, 2.5 * I], side: [0, H / 2 - 1.5 * I, 2.5 * I, 3 * I],
     bottom: [W / 2 - 2.25 * (I + fb), H - 2 * (I + fb), 4.5 * (I + fb), 2 * (I + fb)], band: [W / 2 - 6 * w, d0 - 1.5 * w, 12 * w, 4 * w],
@@ -180,7 +180,7 @@ const PIECE_NAMES = { boss: 'Boss', rosette: 'Rosette', medallion: 'Medallion', 
 // a band drawn as a short strip: the top edge of a small square border, cropped
 function dStrip(band, vb, wpx, hpx) {
   const pal = PALETTES[state.border.palette], fx = state.border.spec.fx;
-  const sp = Border.cleanSpec({ fx: { ...fx, wobble: 0, grain: 0 }, corner: 'none', bands: [{ ...band, w: 0.06 }] });
+  const sp = Border.cleanSpec({ fx: { ...fx, wobble: 0, grain: 0 }, corner: 'none', bands: [{ ...band, w: Border.SCALE.bands[5] }] });
   return svgImg(memo(dPreviews, JSON.stringify([sp, state.border.palette]), () => Border.borderSVG(sp, pal, 'square', 400, 300, 200, 1).svg), wpx, hpx, vb);
 }
 const esc = Latin.esc;
