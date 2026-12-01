@@ -78,7 +78,10 @@
       v: 1, palette, ...(palette === 'custom' ? { custom } : {}),
       fx: Object.fromEntries(FX.map(k => [k, num(fx[k], 0, 1, d.fx[k])])),
       bands: capWidths(Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands),
-      corner: one(s.corner, CORNERS, 'block'),
+      corner: one(s.corner, [...CORNERS, ...Object.keys(SHAPES)], 'block'),
+      ...(['all', 'top'].includes(s.cornerOn) ? { cornerOn: s.cornerOn } : {}),
+      ...(typeof s.cornerSize === 'number' && isFinite(s.cornerSize) ? { cornerSize: num(s.cornerSize, 0.3, 2, 1) } : {}),
+      ...([1, 2, 3].includes(s.cornerLevel) ? { cornerLevel: s.cornerLevel } : {}),
       pieces: pieces.slice(0, 6).filter(obj).map(cleanPiece),
       frieze: z ? { el: one(z.el, ELEMENTS, 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
     };
@@ -345,21 +348,31 @@
   };
   const SHAPE_NAMES = { circle: 'Circle', square: 'Square', diamond: 'Diamond', triangle: 'Triangle', hexagon: 'Hexagon', star5: 'Five-point star', star6: 'Six-point star', star8: 'Eight-point star', cross: 'Cross', quatrefoil: 'Quatrefoil', fleur: 'Fleur-de-lis' };
   const PIECE_LABELS = { boss: 'Boss', rosette: 'Rosette', medallion: 'Medallion', cartouche: 'Cartouche', ...SHAPE_NAMES };
-  // Scale an absolute path (M L H V C A Z) by sx, sy, so keylines keep their width.
-  function scalePath(d, sx, sy) {
+  // Map an absolute path (M L H V C A Z) by x -> x*sx + tx, y -> y*sy + ty, so keylines keep their width.
+  function scalePath(d, sx, sy, tx = 0, ty = 0) {
+    const X = x => f(x * sx + tx), Y = y => f(y * sy + ty);
     return d.replace(/([MLHVCAZ])([^MLHVCAZ]*)/g, (m, c, args) => {
       const n = (args.match(/-?\d*\.?\d+/g) || []).map(Number);
-      if (c === 'H') return 'H' + f(n[0] * sx);
-      if (c === 'V') return 'V' + f(n[0] * sy);
-      if (c === 'A') { const o = []; for (let i = 0; i < n.length; i += 7) o.push(`${f(n[i] * sx)},${f(n[i + 1] * sy)} ${n[i + 2]} ${n[i + 3]} ${n[i + 4]} ${f(n[i + 5] * sx)},${f(n[i + 6] * sy)}`); return 'A' + o.join(' '); }
-      const o = []; for (let i = 0; i + 1 < n.length; i += 2) o.push(`${f(n[i] * sx)},${f(n[i + 1] * sy)}`);
+      if (c === 'H') return 'H' + X(n[0]);
+      if (c === 'V') return 'V' + Y(n[0]);
+      if (c === 'A') { const o = []; for (let i = 0; i < n.length; i += 7) o.push(`${f(n[i] * Math.abs(sx))},${f(n[i + 1] * Math.abs(sy))} ${n[i + 2]} ${n[i + 3]} ${n[i + 4]} ${X(n[i + 5])},${Y(n[i + 6])}`); return 'A' + o.join(' '); }
+      const o = []; for (let i = 0; i + 1 < n.length; i += 2) o.push(`${X(n[i])},${Y(n[i + 1])}`);
       return c + o.join(' ');
     });
+  }
+  // A shape's outline scaled by r, each part (subpath) shrunk by k about its own centre, so inner layers nest in every
+  // petal of a fleur-de-lis. Parts with arcs shrink about the origin, which is their centre.
+  function layerPath(d, r, k, aspect) {
+    return d.split(/(?=M)/).map(sub => {
+      const n = (sub.match(/-?\d*\.?\d+/g) || []).map(Number), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2);
+      const arc = sub.includes('A'), cx = arc ? 0 : (Math.min(...xs) + Math.max(...xs)) / 2, cy = arc ? 0 : (Math.min(...ys) + Math.max(...ys)) / 2;
+      return scalePath(sub, r * k, r * k * aspect, r * cx * (1 - k), r * cy * (1 - k) * aspect);
+    }).join('');
   }
   // Level 1: a gilt rim round a coloured shape; 2 adds an inner shape and a centre; 3 adds studs and a small heart.
   function shapeSVG(kind, r, { level = 2, aspect = 1 } = {}, colors, Q) {
     const S = SHAPES[kind] || SHAPES.circle, gold = colors.gold || '#c4963e';
-    const layer = (k, fill) => Q.paint(a => `<path d="${scalePath(S.d, r * k, r * k * aspect)}" ${a}/>`, fill, shine);
+    const layer = (k, fill) => Q.paint(a => `<path d="${layerPath(S.d, r, k, aspect)}" ${a}/>`, fill, shine);
     const dot = (x, y, rr) => Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rr)}" ${a}/>`, gold, shine);
     let s = layer(1, gold) + layer(0.78, colors.fg);
     if (level >= 2) s += layer(0.5, colors.fg2);
@@ -381,11 +394,13 @@
   function pieceReach(spec, width = 1) {
     const m0 = SCALE.margin, B = m0 + spec.bands.reduce((a, b) => a + b.w * width, 0), R0 = (B - m0) / 2, T = B + SCALE.inset;
     const fb = spec.frieze ? SCALE.frieze * width : 0;
-    return spec.pieces.map(p => {
+    const out = spec.pieces.map(p => {
       const r = pieceRadius(p.size, m0, B, 1), name = PIECE_LABELS[p.kind], place = p.at;
       if (p.at === 'bottom' && fb) { const rr = Math.min(r, fb / 2); return { name, place, into: B + fb / 2 + rr - (T + fb) }; }
       return { name, place, into: Math.max(m0 + R0, r) + r - T };
     });
+    if (SHAPES[spec.corner]) { const r = pieceRadius(spec.cornerSize || 1, m0, B, 1); out.push({ name: SHAPE_NAMES[spec.corner], place: 'corners', into: Math.max(m0 + R0, r) + r - T }); }
+    return out;
   }
   // Pieces centred on the border's midline (or inward of it once they overhang), each with the side it sits on (0 left,
   // 1 top, 2 right, 3 bottom) and its arc length s along that side's centreline. Position slides along the straight side,
@@ -570,11 +585,14 @@
     return out;
   }
 
+  // blocks: true for all four corners, or [bottom-left, top-left, top-right, bottom-right].
   function motifRing(shape, W, H, c, w, motif, colors, blocks, Q, density = 0.5) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1];
     const M = MOTIFS[motif] || MOTIFS.plain, tile = M.tile * w * (motif === 'dots' || motif === 'beads' ? 1.6 - 1.2 * density : 1); // density spaces dots and beads
     let o = segs.map(seg => along(seg, tile, w / 2, (L, i) => M.draw(L, w, colors, i, Q))).join('');
-    if (blocks) for (const [x, y] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]]) {
+    const which = Array.isArray(blocks) ? blocks : [blocks, blocks, blocks, blocks];
+    for (const [k, [x, y]] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]].entries()) {
+      if (!which[k]) continue;
       o += Q.paint(a => `<rect x="${f(x - w / 2)}" y="${f(y - w / 2)}" width="${f(w)}" height="${f(w)}" ${a}/>`, colors.fg) + Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(w * 0.2)}" ${a}/>`, '#fff');
     }
     return o;
@@ -599,7 +617,9 @@
     const fx = spec.fx, idp = 'b' + Art.hash(JSON.stringify([spec, pal, shape, W, H, u, width])), Q = painter({ fx, u, ink: pal.ink, idp }), use = {};
     const m0 = SCALE.margin * u, k = fx.keyline, rw = Math.max(0.5, 0.0024 * u) * (1 + 0.6 * k), rc = k > 0 ? pal.ink : pal.rule, e = 0.0012 * u;
     const ring = d => pathD(outlinePts(shape, W, H, d)), S = fx.shadow > 0 ? ` filter="url(#${idp}-ds)"` : '';
-    const caps = spec.corner === 'capitals' && shape !== 'square', blocks = spec.corner === 'block' || (spec.corner === 'capitals' && !caps);
+    // a library shape on the top two corners leaves blocks on the bottom two
+    const caps = spec.corner === 'capitals' && shape !== 'square', topOnly = SHAPES[spec.corner] && spec.cornerOn === 'top';
+    const blocks = topOnly ? [true, false, false, true] : spec.corner === 'block' || (spec.corner === 'capitals' && !caps);
     let d = m0, s = '';
     const rules = [];
     for (const b of spec.bands) {
@@ -639,6 +659,11 @@
     // Corner and placed pieces go on their own layer, drawn above the text, so an overhanging piece covers it.
     let pcs = '';
     if (spec.corner === 'boss' || spec.corner === 'rosette') for (const [x, y] of [[cc, H - cc], [cc, sy], [W - cc, sy], [W - cc, H - cc]]) pcs += `<g data-pc="1" transform="translate(${f(x)} ${f(y)})">${pieceSVG(spec.corner, R0, ca, fx, idp, u)}</g>`;
+    if (SHAPES[spec.corner]) { // grows like a placed piece: on the midline until it meets the face edge, then inward along the diagonal
+      const r = pieceRadius(spec.cornerSize || 1, m0, B, u), o = Math.max(cc, r), so = sides(shape, W, H, o)[1][0][1], turns = SHAPES[spec.corner].turns;
+      const at = [[o, H - o, -135], [o, so, -45], [W - o, so, 45], [W - o, H - o, 135]].filter((_, k) => !topOnly || k === 1 || k === 2);
+      for (const [x, y, a] of at) pcs += `<g data-pc="1" transform="translate(${f(x)} ${f(y)})${turns ? ` rotate(${a})` : ''}">${pieceSVG(spec.corner, r, ca, fx, idp, u, { level: spec.cornerLevel || 2, aspect: 1 })}</g>`;
+    }
     for (const p of piecePlaces(spec, shape, W, H, u, width)) {
       const own = { ...ca, ...(p.piece.fg !== undefined ? { fg: col(pal, p.piece.fg) } : {}), ...(p.piece.fg2 !== undefined ? { fg2: col(pal, p.piece.fg2) } : {}) };
       pcs += `<g data-pc="1" transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f(p.rot)})">${pieceSVG(p.kind, p.r, own, fx, idp, u, { level: p.level, aspect: p.aspect })}</g>`;

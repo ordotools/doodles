@@ -368,4 +368,24 @@ for (const [shape, W, H] of [['square', 288, 288], ['pointed', 560, 1250], ['rou
   const own = B.cleanSpec({ ...ds, pieces: [{ kind: 'circle', at: 'top', size: 1, rot: 0, fg: 4, fg2: 2, level: 1 }] });
   assert.ok(B.borderSVG(own, pal, 'square', 700, 900, 300, 1).top.includes(B.col(pal, 4)));
 }
+// corners from the library: four, or the top two over blocks; old corner values unchanged; junk cleaned
+{
+  const cs = o => B.cleanSpec({ ...ds, corner: 'diamond', ...o });
+  const tops = sp => (B.borderSVG(sp, pal, 'square', 700, 900, 300, 1).top.match(/data-pc/g) || []).length;
+  const rects = sp => (B.borderSVG(sp, pal, 'square', 700, 900, 300, 1).svg.match(/<rect/g) || []).length;
+  assert.strictEqual(tops(cs({})), 4);
+  assert.strictEqual(tops(cs({ cornerOn: 'top' })), 2);
+  assert.ok(rects(cs({ cornerOn: 'top' })) > rects(cs({})), 'bottom corners get blocks');
+  assert.strictEqual(rects(cs({ cornerOn: 'top' })) * 2 - rects(cs({})), rects(B.cleanSpec({ ...ds, corner: 'block' })), 'two blocks, not four');
+  const cj = B.cleanSpec({ ...ds, corner: 'fleur', cornerOn: 'x', cornerSize: 'big', cornerLevel: 0 });
+  assert.deepStrictEqual([cj.corner, 'cornerOn' in cj, 'cornerSize' in cj, 'cornerLevel' in cj], ['fleur', false, false, false]);
+  assert.deepStrictEqual(B.cleanSpec(cs({ cornerOn: 'top', cornerSize: 1.4, cornerLevel: 3 })), cs({ cornerOn: 'top', cornerSize: 1.4, cornerLevel: 3 }));
+  assert.ok(!('cornerOn' in B.cleanSpec(ds)), 'old specs gain no corner fields');
+  assert.ok(B.pieceReach(cs({ cornerSize: 2 }), 1).some(r => r.place === 'corners' && r.into > 0));
+  assert.ok(B.pieceReach(cs({}), 1).every(r => r.into <= 0));
+  assert.ok(B.busyness(cs({ cornerSize: 2 }), 1).includes('The diamond on the corners reaches into the text. Make it smaller.'));
+  // a big corner stays on the face, centred on the diagonal
+  const big = B.borderSVG(cs({ cornerSize: 2 }), pal, 'square', 700, 900, 300, 1).top.match(/translate\(([\d.]+) ([\d.]+)\)/);
+  assert.ok(Math.abs(+big[1] - +big[2]) < 1e-6 || Math.abs(+big[1] - (900 - +big[2])) < 1e-6, 'corner on the diagonal');
+}
 console.log('ok');
