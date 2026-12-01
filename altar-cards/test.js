@@ -197,4 +197,48 @@ assert.deepStrictEqual(A.cleanPalette(goodPal), { name: 'Custom', ...goodPal, co
 assert.strictEqual(A.cleanPalette({ ...goodPal, colors: goodPal.colors.slice(0, 4) }), null);
 assert.strictEqual(A.cleanPalette({ ...goodPal, gold: 'red' }), null);
 assert.strictEqual(A.cleanPalette('nope'), null);
+// the palette generator: every palette follows the lightness rules
+const CR = A.contrast, Lof = h => A.oklch(h)[0];
+const legal = (p, why) => {
+  const all = [...p.colors, p.gold, p.rule, p.ink];
+  assert.ok(all.every(c => /^#[0-9a-f]{6}$/.test(c)), why + ': hex');
+  const [m0, m1, m2, dk, lt] = p.colors.map(Lof);
+  assert.ok(dk < Math.min(m0, m1, m2) && lt > Math.max(m0, m1, m2), why + ': dark < middles < light');
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(CR(p.colors[a], p.colors[b]) >= 1.3, why + `: middles ${a},${b} apart`);
+  assert.ok(CR(p.colors[3], p.colors[4]) >= 4.5, why + ': dark and light far apart');
+  const [, gc, gh] = A.oklch(p.gold);
+  assert.ok(gh >= 60 && gh <= 100 && gc >= 0.06, why + ': gold is gold');
+  assert.ok(p.colors.slice(0, 3).every(c => A.oklch(c)[1] <= 0.14 + 1e-3), why + ': chroma capped');
+  assert.ok(Lof(p.ink) < 0.3 && Lof(p.rule) < Lof(p.colors[3]), why + ': ink and rule dark');
+};
+for (let s = 0; s < 200; s++) legal(A.genPalette(s), 'seed ' + s);
+assert.deepStrictEqual(A.genPalette(7), A.genPalette(7), 'deterministic');
+assert.notDeepStrictEqual(A.genPalette(7).colors, A.genPalette(8).colors);
+// locks are kept exactly, and the rest still fits
+for (let s = 0; s < 50; s++) {
+  const p = A.genPalette(s, { locks: { 0: '#2d5b99', 5: '#c49a45' } });
+  assert.strictEqual(p.colors[0], '#2d5b99'); assert.strictEqual(p.gold, '#c49a45');
+  legal(p, 'locked ' + s);
+}
+const odd = A.genPalette(3, { locks: { 3: '#ffffff', 1: '#808080', 2: '#808080' } });   // locks that break the rules
+assert.ok([...odd.colors, odd.gold, odd.rule, odd.ink].every(c => /^#[0-9a-f]{6}$/.test(c)));
+assert.deepStrictEqual([odd.colors[3], odd.colors[1], odd.colors[2]], ['#ffffff', '#808080', '#808080']);
+assert.ok(CR(odd.colors[0], '#808080') >= 1.3, 'unlocked middle clears the locked ones');
+// picture colours: hues come from the picture, the palette is still legal
+const src = ['#7a2f2a', '#c9a46a', '#3f5d7a', '#e8dcc0'];
+const hueNear = (c, list) => list.some(s => A.oklch(s)[1] < 0.02 || Math.min(Math.abs(A.oklch(c)[2] - A.oklch(s)[2]), 360 - Math.abs(A.oklch(c)[2] - A.oklch(s)[2])) <= 20);
+for (let s = 0; s < 50; s++) {
+  const p = A.genPalette(s, { source: src });
+  legal(p, 'source ' + s);
+  assert.ok(p.colors.slice(0, 3).every(c => hueNear(c, src)), 'middles take the picture\'s hues');
+}
+legal(A.genPalette(1, { source: ['#808080'] }), 'one grey source');
+// clustering picture pixels
+const px = (...cols) => Uint8ClampedArray.from(cols.flatMap(([c, n, a = 255]) => Array(n).fill(0).flatMap(() => [...[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), a])));
+const two = A.clusterColours(px(['#b1261c', 300], ['#2d5b99', 100]));
+assert.ok(two.length >= 2 && two.length <= 8);
+assert.ok(CR(two[0], '#b1261c') < 1.1 && two.some(c => CR(c, '#2d5b99') < 1.1), 'finds both colours, commonest first');
+assert.deepStrictEqual(A.clusterColours(px(['#123456', 0, 0], ['#ff0000', 10, 0])), [], 'transparent: nothing');
+assert.strictEqual(A.clusterColours(px(['#808080', 1])).length, 1, '1x1 grey');
+assert.strictEqual(A.clusterColours(px(['#808080', 500])).length, 1, 'flat colour merges to one');
 console.log('ok');

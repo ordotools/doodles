@@ -64,6 +64,97 @@
     return { name: 'Custom', colors: raw.colors.map(lc), gold: lc(raw.gold), rule: lc(raw.rule), ink: lc(raw.ink) };
   }
 
+  // ---------- Generated palettes ----------
+  // Fixed lightness steps make every palette usable: a clear dark and light, and three middles far enough apart
+  // in lightness to sit side by side. Slots: 0-2 middles, 3 dark, 4 light, 5 gold (as Border.col).
+  const MIDS = [0.5, 0.62, 0.72], MID_GRID = [0.46, 0.54, 0.62, 0.7, 0.76], CMAX = 0.14;
+  const LAYOUTS = [[0, 30, -30], [0, 180, 25], [0, 150, 210], [0, 120, 240]];
+  const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+  // locks: { slot: hex }; source: hex candidates from a picture, or null.
+  function genPalette(seed, { locks = {}, source = null } = {}) {
+    const r = rng(seed), clampC = c => Math.min(CMAX, Math.max(0.04, c));
+    const cands = (source || []).map(oklch).filter(c => c[1] >= 0.02).sort((a, b) => b[1] - a[1]);
+    const locked = [0, 1, 2].filter(i => locks[i]), lockLch = i => oklch(locks[i]);
+    const lockHue = locked.map(lockLch).find(c => c[1] >= 0.02);
+    const weighted = () => { let t = r() * cands.reduce((a, c) => a + c[1], 0); return cands.find(c => (t -= c[1]) <= 0) || cands[0]; };
+    const base = lockHue ? lockHue[2] : cands.length ? weighted()[2] : r() * 360;
+    const layout = LAYOUTS[Math.floor(r() * LAYOUTS.length)];
+    // hue and chroma of each middle: the picture's colours first, then the layout round the base hue
+    const pool = cands.slice(), hc = [0, 1, 2].map(i => {
+      if (pool.length) { const [, c, h] = pool.splice(Math.floor(r() * pool.length), 1)[0]; return [clampC(c), h]; }
+      return [0.07 + r() * 0.06, (base + layout[i] + 360) % 360];
+    });
+    // lightness: the three steps shuffled, or, round locked middles, the grid steps that stay furthest from them
+    const order = [0, 1, 2];
+    for (let i = 2; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    let Ls = order.map(k => MIDS[k]);
+    const free = [0, 1, 2].filter(i => !locks[i]);
+    if (locked.length && free.length) {
+      let best = -1;
+      const tryL = (k, chosen) => {
+        if (k === free.length) {
+          const hexes = [...locked.map(i => locks[i]), ...free.map((i, n) => hexOf([chosen[n], hc[i][0], hc[i][1]]))];
+          let worst = Infinity;
+          for (let a = 0; a < hexes.length; a++) for (let b = a + 1; b < hexes.length; b++) if (a >= locked.length || b >= locked.length) worst = Math.min(worst, contrast(hexes[a], hexes[b]));
+          if (worst > best + 1e-9) { best = worst; free.forEach((i, n) => { Ls[i] = chosen[n]; }); }
+          return;
+        }
+        for (const v of MID_GRID) if (!chosen.includes(v)) tryL(k + 1, [...chosen, v]);
+      };
+      tryL(0, []);
+    }
+    const colors = [0, 1, 2].map(i => hexOf([Ls[i], hc[i][0], hc[i][1]]));
+    colors[3] = hexOf([0.32, 0.04 + r() * 0.03, base]);
+    colors[4] = hexOf([0.9, 0.02 + r() * 0.02, hc[Math.floor(r() * 3)][1]]);
+    let gh = 80 + (r() * 16 - 8);
+    if (cands.length) {
+      const warm = cands.reduce((a, c) => (hueDist(c[2], 70) < hueDist(a[2], 70) ? c : a));
+      const d = ((warm[2] - gh + 540) % 360) - 180;
+      gh = Math.min(95, Math.max(65, gh + d / 2));
+    }
+    let gold = hexOf([0.72, 0.11 + r() * 0.02, gh]);
+    for (const i of [0, 1, 2, 3, 4]) if (locks[i]) colors[i] = locks[i].toLowerCase();
+    if (locks[5]) gold = locks[5].toLowerCase();
+    const dk = oklch(colors[3]);
+    return { name: 'Custom', colors, gold, rule: hexOf([Math.max(0, dk[0] - 0.08), dk[1], dk[2]]), ink: hexOf([0.23, 0.012, base]) };
+  }
+  // A picture's main colours: k-means in OKLab over RGBA bytes (alpha < 128 skipped), most common first.
+  function clusterColours(data, k = 8) {
+    const pts = [];
+    for (let i = 0; i + 3 < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      const [L, C, h] = oklch('#' + [data[i], data[i + 1], data[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''));
+      pts.push([L, C * Math.cos(h * Math.PI / 180), C * Math.sin(h * Math.PI / 180)]);
+    }
+    if (!pts.length) return [];
+    const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2, NEAR = 0.03 ** 2;
+    const mean = [0, 1, 2].map(j => pts.reduce((a, p) => a + p[j], 0) / pts.length);
+    const far = from => pts.reduce((best, p) => { const d = Math.min(...from.map(c => d2(p, c))); return d > best.d ? { p, d } : best; }, { p: null, d: -1 });
+    let cs = [far([mean]).p];
+    while (cs.length < k) { const f = far(cs); if (f.d < NEAR) break; cs.push(f.p); }
+    let counts = [];
+    for (let it = 0; it < 10; it++) {
+      const sums = cs.map(() => [0, 0, 0]);
+      counts = cs.map(() => 0);
+      for (const p of pts) {
+        let bi = 0, bd = Infinity;
+        cs.forEach((c, i) => { const d = d2(p, c); if (d < bd) { bd = d; bi = i; } });
+        counts[bi]++; for (let j = 0; j < 3; j++) sums[bi][j] += p[j];
+      }
+      cs = cs.map((c, i) => (counts[i] ? sums[i].map(v => v / counts[i]) : c));
+    }
+    // merge near neighbours, drop empty clusters, commonest first
+    const out = [];
+    cs.forEach((c, i) => {
+      if (!counts[i]) return;
+      const m = out.find(o => d2(o.c, c) < NEAR);
+      if (m) { const n = m.n + counts[i]; m.c = m.c.map((v, j) => (v * m.n + c[j] * counts[i]) / n); m.n = n; }
+      else out.push({ c, n: counts[i] });
+    });
+    return out.sort((a, b) => b.n - a.n).map(({ c: [L, a, b] }) => hexOf([L, Math.hypot(a, b), (Math.atan2(b, a) * 180 / Math.PI + 360) % 360]))
+      .filter((h, i, all) => all.indexOf(h) === i);
+  }
+
   // ---------- Shapes ----------
   // y of the top edge at x, for a panel W wide whose outline is inset by d (d < 0 grows outward).
   // Insets share the outer curve's centres, so every band is truly concentric.
@@ -284,7 +375,7 @@
     return [1, MID_COL, 1].map(k => { const p = { x, w: c * k }; x += p.w + gut; return p; });
   }
 
-  const API = { PALETTES, PAPERS, oklch, hexOf, contrast, cleanPalette, MAX_LONG, MAX_SHORT, f, rng, hash, topY, outlinePts, pathD, lineD, walker, along, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns, EDGE, root2Set, framed, unit };
+  const API = { PALETTES, PAPERS, oklch, hexOf, contrast, cleanPalette, genPalette, clusterColours, MAX_LONG, MAX_SHORT, f, rng, hash, topY, outlinePts, pathD, lineD, walker, along, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns, EDGE, root2Set, framed, unit };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Art = API;
 })(this);
