@@ -10,6 +10,7 @@
 - [ ] The border designer with a real mouse and trackpad: wheel zoom, drag, double-click.
 
 ## Known issues
+- [ ] Building blocks and proportion: what holds up, what doesn't, and an ordered plan are in `docs/building-blocks-review.md`.
 - [ ] Border designer follow-ups: known problems, decisions to revisit and ideas are in `docs/border-designer-followups.md`.
 - [ ] The selection outline of a passage at the top of an arched card reaches into the closed apex.
 
