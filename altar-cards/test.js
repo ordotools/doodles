@@ -462,17 +462,40 @@ assert.strictEqual(B.cleanSpec({ ...ds, frieze: { el: 'shapes', bg: 3, fg: 1, fg
 // shapes bands draw: direction, odd runs, divider, speed
 assert.deepStrictEqual(['text', 'out', 'upright'].map(t => B.shapeTurn(t, -90, 0)), [0, 180, 90]);
 assert.deepStrictEqual([0, 1, 2, 3].map(k => B.shapeTurn('alt', 0, k)), [0, 180, 0, 180]);
-for (const len of [100, 130, 190, 260, 333]) { const n = B.fitCount(len, 30, true); assert.ok(n % 2 === 1 && Math.abs(len / 30 - n) <= 1, 'odd and nearest'); }
-assert.strictEqual(B.fitCount(120, 30, false), 4);
-assert.strictEqual(B.fitCount(5, 30, true), 1);
+for (const len of [100, 130, 190, 260, 333]) { const n = B.fitCount(len, 30, 2, 1); assert.ok(n % 2 === 1 && Math.abs(len / 30 - n) <= 1, 'odd and nearest'); }
+for (const len of [100, 130, 190, 260, 333]) { const n = B.fitCount(len, 30, 4, 1); assert.ok(n % 4 === 1 && Math.abs(len / 30 - n) <= 2, 'n = 1 mod 4 and nearest'); }
+assert.strictEqual(B.fitCount(120, 30), 4);
+assert.strictEqual(B.fitCount(5, 30, 2, 1), 1);
+assert.strictEqual(B.fitCount(90, 30, 4, 1), 1, 'a tie goes to the smaller count, so shapes never crowd');
 const shp = (o = {}) => B.cleanSpec({ ...ds, corner: 'block', bands: [{ ...ds.bands[0], el: 'shapes', w: 0.05, ...o }] });
 const pairs = shp({ shape2: { kind: 'circle', size: 0.4, level: 1, turn: 'text' } });
 assert.ok(B.borderSVG(pairs, pal, 'square', 700, 900, 300).svg.length > B.borderSVG(shp({ el: 'plain' }), pal, 'square', 700, 900, 300).svg.length, 'shapes draw');
-// with two shapes every run is odd, also either side of a cut: a stub painter counts tiles (level 1 = two paints per shape)
-const Qs = { paint: () => '<s/>', strand: () => '' }, allCut = [[-1, 1e4]];
-const tilesIn = cuts => (B.motifRing('square', 700, 900, 20, 16, pairs.bands[0], { fg: 'a', fg2: 'b', link: 'c' }, false, Qs, cuts).match(/<s\/>/g) || []).length / 2;
+// both ends of a side match: anything that alternates (a second shape, every other turned, a zigzag) gets an odd count of occurrences
+const fleurOf = (turn = 'text') => ({ kind: 'fleur', size: 0.9, level: 1, turn });
+const fitOf = o => B.shapeBand(shp(o).bands[0]).fit;
+assert.deepStrictEqual(fitOf({}), [1, 0]);
+assert.deepStrictEqual(fitOf({ shape: fleurOf('alt') }), [2, 1]);
+assert.deepStrictEqual(fitOf({ links: 'zigzag' }), [2, 1]);
+assert.deepStrictEqual(fitOf({ shape2: fleurOf() }), [2, 1]);
+assert.deepStrictEqual(fitOf({ shape: fleurOf('alt'), shape2: fleurOf() }), [4, 1]);
+assert.deepStrictEqual(fitOf({ shape2: fleurOf('alt') }), [4, 3]);
+assert.deepStrictEqual(fitOf({ shape: { ...B.SHAPE_BANDS[0].band.shape, turn: 'alt' } }), [1, 0], 'a circle never turns');
+// one side at a time, through a stub painter that draws each shape as one <s/>
+const Qs = { cx: { idp: 't' }, paint: () => '<s/>', strand: () => '' }, allCut = [[-1, 1e4]];
+const sideOf = (b, cuts) => B.motifRing('square', 700, 900, 20, 16, b, { fg: 'a', fg2: 'b', link: 'c' }, false, Qs, cuts);
+const tilesIn = cuts => (sideOf(pairs.bands[0], cuts).match(/<use /g) || []).length;
 assert.strictEqual(tilesIn([[], allCut, allCut, allCut]) % 2, 1, 'one run: odd');
-assert.strictEqual(tilesIn([[[300, 340]], allCut, allCut, allCut]) % 2, 0, 'two odd runs either side of a cut');
+assert.strictEqual(tilesIn([[[-1, 320]], allCut, allCut, allCut]) % 2, 1, 'the run after a cut: odd');
+assert.strictEqual(tilesIn([[[300, 1e4]], allCut, allCut, allCut]) % 2, 1, 'the run before a cut: odd');
+for (const o of [{ shape: fleurOf('alt') }, { shape: fleurOf('alt'), shape2: fleurOf() }]) for (const k of [0, 1, 2, 3]) {
+  const cuts = [0, 1, 2, 3].map(j => (j === k ? [] : allCut)), svg = sideOf(shp(o).bands[0], cuts);
+  const firsts = (svg.match(/<use /g) || []).length - (o.shape2 ? (svg.match(/<use /g) || []).length >> 1 : 0), turned = (svg.match(/"rotate\(180\)/g) || []).length; // the shape's own turn, not the bottom side's
+  assert.ok(firsts % 2 === 1 && turned === (firsts - 1) / 2, 'every other turned starts and ends unturned on side ' + k);
+}
+// each shape's markup is drawn once and reused, so a band of tiny detailed shapes stays light
+const tiny = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', w: 0.012, shape: { kind: 'circle', size: 0.3, level: 3, turn: 'text' }, links: 'diagonal', density: 1 }] });
+const tinySVG = B.borderSVG(tiny, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5).svg;
+assert.ok((tinySVG.match(/<[a-z]/g) || []).length < 15000, 'a worst-case shapes band stays under 15,000 elements');
 assert.ok(B.dividerSVG(shp(), pal, 'band', 300).draw(0, 0, 400).length > B.dividerSVG(shp({ el: 'plain' }), pal, 'band', 300).draw(0, 0, 400).length, 'divider draws shapes');
 assert.ok(B.busyness(B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'shapes', w: 0.03, shape: { kind: 'star8', size: 1, level: 2, turn: 'text' } })) })).some(t => /detailed/.test(t)));
 // links stay inside their tile and near the band's edges, and join tile to tile on the centreline

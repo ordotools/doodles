@@ -572,10 +572,11 @@
   // Extra turn inside a tile (local -y outward): base to the text, base outward, upright on the page (undo the side's
   // angle a), or every other occurrence k of the shape turned.
   const shapeTurn = (turn, a, k) => (turn === 'out' ? 180 : turn === 'upright' ? -a : turn === 'alt' && k % 2 ? 180 : 0);
-  // How many tiles fit a run: the nearest count, made odd when asked by stepping to the nearer odd neighbour.
-  function fitCount(len, tile, odd) {
-    const x = len / tile, n = Math.max(1, Math.round(x));
-    return !odd || n % 2 ? n : x >= n ? n + 1 : n - 1;
+  // How many tiles fit a run: the count nearest len / tile with n % P === r (at least 1). A tie goes to the smaller
+  // count, so shapes never crowd.
+  function fitCount(len, tile, P = 1, r = 0) {
+    const x = len / tile, lo = Math.max(r || P, r + P * Math.floor((x - r) / P)), hi = lo + P;
+    return x - lo <= hi - x ? lo : hi;
   }
   // Links inside one tile of length L, shape at the centre: a centre line; diagonals, two V's out to 0.38w either side, so
   // neighbouring tiles make a lattice round each shape; or a zigzag, one V per tile on alternate sides. Every link starts
@@ -585,17 +586,27 @@
     return links === 'line' ? `M-${h},0L${h},0` : links === 'diagonal' ? v('-' + e) + v(e) : links === 'zigzag' ? v(i % 2 ? e : '-' + e) : '';
   }
   // Looks like a MOTIFS entry (tile in units of w, draw). Radius R = size x 0.45w; a diamond stands tall across the band.
-  // The first shape is drawn in fg with fg2 inside, the second the other way round. odd: runs start and end on the first.
+  // The first shape is drawn in fg with fg2 inside, the second the other way round.
+  // fit [P, r]: each run holds n tiles with n % P === r, so whatever alternates (a second shape, every other turned, a
+  // zigzag) occurs an odd number of times and both ends of a side match. With both shapes turning every other, the first wins.
+  // Each shape's markup goes into <defs> once and every tile reuses it, so a band of small detailed shapes stays light.
   function shapeBand(b) {
-    const list = [b.shape, b.shape2].filter(Boolean), K = 0.45, memo = new Map(); // every tile of a shape draws the same
+    const list = [b.shape, b.shape2].filter(Boolean), K = 0.45, memo = new Map(), alt = s => s && SHAPES[s.kind].turns && s.turn === 'alt';
     return {
-      tile: 2 * K * Math.max(...list.map(s => s.size)) * (2.2 - 1.05 * b.density), odd: list.length > 1,
+      tile: 2 * K * Math.max(...list.map(s => s.size)) * (2.2 - 1.05 * b.density),
+      fit: list.length > 1 ? (alt(b.shape) ? [4, 1] : alt(b.shape2) ? [4, 3] : [2, 1]) : alt(b.shape) || b.links === 'zigzag' ? [2, 1] : [1, 0],
       ...(b.links !== 'none' ? { under: (L, w, c, i, Q) => Q.strand(linkPath(b.links, L, w, i), c.link, 0.05 * w) } : {}),
       draw: (L, w, c, i, Q, a = 0) => {
         const j = i % list.length, s = list[j], R = s.size * K * w, colors = j ? { ...c, fg: c.fg2, fg2: c.fg } : c;
         const key = [j, w, c.fg, c.fg2].join();
-        if (!memo.has(key)) memo.set(key, s.kind === 'diamond' ? shapeSVG('diamond', 0.6 * R, { level: s.level, aspect: 1 / 0.6 }, colors, Q) : shapeSVG(s.kind, R, { level: s.level }, colors, Q));
-        const g = memo.get(key);
+        let defs = '';
+        if (!memo.has(key)) {
+          const m = s.kind === 'diamond' ? shapeSVG('diamond', 0.6 * R, { level: s.level, aspect: 1 / 0.6 }, colors, Q) : shapeSVG(s.kind, R, { level: s.level }, colors, Q);
+          const id = `${Q.cx.idp}-u${Art.hash(m)}`; // named by its markup, so two bands drawing the same shape share one
+          memo.set(key, id);
+          defs = `<defs><g id="${id}">${m}</g></defs>`;
+        }
+        const g = `${defs}<use href="#${memo.get(key)}"/>`;
         const t = SHAPES[s.kind].turns ? shapeTurn(s.turn, a, list.length > 1 ? Math.floor(i / 2) : i) : 0; // only shapes with a top and bottom turn
         return t ? `<g transform="rotate(${f(t)})">${g}</g>` : g;
       },
@@ -734,16 +745,18 @@
     return out;
   }
 
+  // One run of a band's tiles. Links (under) go down first in their own pass, so no shape is ever crossed by its
+  // neighbour's links. A shapes band fits its run to its count (fit), unless the run is too short to draw at all.
+  function runTiles(pts, M, tile, p0, p1, w, colors, Q) {
+    const len = walker(pts).len - p0 - p1, t = M.fit && M.fit[0] > 1 && len >= tile * 0.5 ? len / fitCount(len, tile, ...M.fit) : tile;
+    return (M.under ? along(pts, t, p0, (L, i) => M.under(L, w, colors, i, Q), p1) : '') + along(pts, t, p0, (L, i, a) => M.draw(L, w, colors, i, Q, a), p1);
+  }
   // blocks: true for all four corners, or [bottom-left, top-left, top-right, bottom-right].
   // cuts: per side, [s0, s1] gaps round pieces; each run between them holds a whole number of tiles.
   function motifRing(shape, W, H, c, w, b, colors, blocks, Q, cuts = [[], [], [], []]) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1];
     const M = tileOf(b), tile = M.tile * w * (b.el === 'dots' || b.el === 'beads' ? 1.6 - 1.2 * b.density : 1); // density spaces dots and beads
-    // links (under) go down first in their own pass, so no shape is ever crossed by its neighbour's links
-    const tiles = (pts, p0, p1) => {
-      const len = walker(pts).len - p0 - p1, t = M.odd && len >= tile * 0.5 ? len / fitCount(len, tile, true) : tile;
-      return (M.under ? along(pts, t, p0, (L, i) => M.under(L, w, colors, i, Q), p1) : '') + along(pts, t, p0, (L, i, a) => M.draw(L, w, colors, i, Q, a), p1);
-    };
+    const tiles = (pts, p0, p1) => runTiles(pts, M, tile, p0, p1, w, colors, Q);
     let o = segs.map((seg, k) => {
       if (!cuts[k].length) return tiles(seg, w / 2, w / 2);
       const len = walker(seg).len;
@@ -864,13 +877,12 @@
     if (kind === 'rule') { const w = SCALE.rule * u; return { w, draw: (x, y, h) => line(x + w * 0.35, y, h) + line(x + w * 0.65, y, h) }; }
     const b = spec.bands[spec.bands.length - 1], w = Math.min(Math.max(b.w, SCALE.divider[0]), SCALE.divider[1]) * u * width;
     const fx = { ...spec.fx, wobble: 0, grain: 0 }, idp = 'd' + Art.hash(JSON.stringify([spec, pal, u, width])), Q = painter({ fx, u, ink: pal.ink, idp });
-    const c = colorsOf(pal, b), M = tileOf(b), use = {};
+    const c = colorsOf(pal, b), use = {};
     return {
       w, draw: (x, y, h) => {
         const area = `M${f(x)},${f(y)}h${f(w)}v${f(h)}h${f(-w)}Z`, e = 0.0012 * u;
         const g = groundSVG(b, pal, area, `M${f(x + e)},${f(y)}v${f(h)}`, `M${f(x + w - e)},${f(y)}v${f(h)}`, idp, u, use);
-        const mid = [[x + w / 2, y], [x + w / 2, y + h]];
-        const o = (M.under ? along(mid, M.tile * w, w / 2, (L, i) => M.under(L, w, c, i, Q)) : '') + along(mid, M.tile * w, w / 2, (L, i, a) => M.draw(L, w, c, i, Q, a));
+        const M = tileOf(b), o = runTiles([[x + w / 2, y], [x + w / 2, y + h]], M, M.tile * w, w / 2, w / 2, w, c, Q); // a fresh M per divider: each carries its own shape defs
         const defs = fxDefs(fx, u, idp, use);
         return (defs ? `<defs>${defs}</defs>` : '') + g + `<g${fx.shadow > 0 ? ` filter="url(#${idp}-ds)"` : ''}>${o}</g>` + line(x, y, h) + line(x + w, y, h);
       },
