@@ -26,7 +26,7 @@ Cycling only works if what comes up is worth looking at. Today it often isn't. T
 ## Anti-goals
 
 - **A shuffle that gives an unusable palette.** If you regularly have to skip palettes because a band vanished or two bands merged, cycling is no fun and the feature has failed.
-- **Changing an existing set's text colours on load.** A saved set keeps its red and its text ink, even when they came from one of the old palettes (see "Moving the rubric red"). The one accepted exception: a set whose border is **generated** is rebuilt from its seed on load (`app.js:78`), so it opens with the same patterns but the new, lightness-based colour roles. The user accepted this on 2026-12-01, as with the proportions work. Designed, saved and ready-made borders open unchanged.
+- **Changing an existing set's text colours on load.** A saved set keeps its red and its text ink, even when they came from one of the old palettes (see "Moving the rubric red"). Borders don't change on load either: `sanitize` keeps a set's stored spec (`app.js:77`) and rebuilds from the seed only for very old sets with no spec. A generated border gets the new, lightness-based colour roles only when its palette changes or it is regenerated. The user accepted older generated borders recolouring on 2026-12-01, so a set that has no spec may recolour too.
 - **Slow cycling.** A press has to feel instant. Drawing the side card's border at preview size takes about 6–10 ms today, so this is about not adding slow work around it.
 - **Garish colours.** *(My call; the user didn't raise it.)* Generated colours stay in a pigment-and-print range of chroma, so the cards still look like chromolithographs or illumination, not screen graphics.
 

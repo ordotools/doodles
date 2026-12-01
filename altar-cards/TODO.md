@@ -20,6 +20,7 @@
 - [ ] Bundle the fonts so it works offline.
 - [ ] Border pieces that overhang into the text, with the text flowing round them.
 - [ ] An online gallery of good default borders (the ready-made list is built for this).
+- [ ] A shared library of palettes and borders that others can use, so good designs can be shared. For now a generated palette belongs to one set (see `docs/superpowers/specs/2026-12-01-colour-design.md`, Non-goals). Revisit after the colour work: naming, saving, and how people share and find palettes.
 - [ ] On the altar, draw the frames with the set's real mat and moulding widths.
 
 ## Done
