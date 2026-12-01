@@ -7,7 +7,7 @@
   const col = (pal, i) => (i < 0 ? 'none' : i === 9 ? '#ffffff' : i === 5 ? pal.gold : pal.colors[i]);
 
   // ---------- The spec: a border is plain JSON, and everything loaded passes through cleanSpec ----------
-  const ELEMENTS = ['plain', 'dots', 'beads', 'florets', 'rosette', 'meander', 'chevron', 'twist', 'vine', 'laurel', 'checker', 'scallop', 'rope', 'plait', 'scroll'];
+  const ELEMENTS = ['plain', 'dots', 'beads', 'florets', 'rosette', 'meander', 'chevron', 'twist', 'vine', 'laurel', 'checker', 'scallop', 'rope', 'plait', 'scroll', 'shapes'];
   const PATH_ELEMENTS = ['rope', 'plait', 'scroll'];
   const GROUNDS = ['flat', 'diamond', 'dots'], CURVES = ['straight', 'wave', 'swag'];
   const CORNERS = ['block', 'boss', 'rosette', 'capitals', 'none'], KINDS = ['boss', 'rosette', 'medallion', 'cartouche'], PLACES = ['sides', 'top', 'bottom'];
@@ -34,14 +34,25 @@
   const one = (v, list, d) => (list.includes(v) ? v : d);
   const slot = (v, d, none) => (Number.isInteger(v) && ((v >= 0 && v <= 5) || v === 9 || (none && v === -1)) ? v : d);
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  // A Shapes band: a first shape, an optional second one alternating with it, and links. Only shapes bands carry these.
+  const LINKS = ['none', 'line', 'diagonal', 'zigzag'], BAND_TURNS = ['text', 'out', 'upright', 'alt'];
+  const BAND_SHAPE = { kind: 'circle', size: 0.7, level: 1, turn: 'text' };
+  const cleanBandShape = (raw, d = BAND_SHAPE) => {
+    const o = obj(raw) || {};
+    return { kind: one(o.kind, Object.keys(SHAPES), d.kind), size: num(o.size, 0.3, 1, d.size), level: [1, 2, 3].includes(o.level) ? o.level : d.level, turn: one(o.turn, BAND_TURNS, d.turn) };
+  };
   function cleanBand(raw) {
     const b = obj(raw);
     if (!b || !ELEMENTS.includes(b.el)) return band();
+    const shapes = b.el !== 'shapes' ? {} : {
+      shape: cleanBandShape(b.shape), ...(obj(b.shape2) ? { shape2: cleanBandShape(b.shape2, { ...BAND_SHAPE, size: 0.4 }) } : {}),
+      links: one(b.links, LINKS, 'none'), link: slot(b.link, 5),
+    };
     return {
       el: b.el, w: snap(num(b.w, W[0], W[6], BAND.w)), bg: slot(b.bg, BAND.bg, true), fg: slot(b.fg, BAND.fg), fg2: slot(b.fg2, BAND.fg2),
       ground: one(b.ground, GROUNDS, 'flat'), curve: one(b.curve, CURVES, 'straight'), period: num(b.period, 1.5, 8, BAND.period),
       amp: num(b.amp, 0, 0.35, BAND.amp), size: num(b.size, 0.3, 1, BAND.size), density: num(b.density, 0, 1, BAND.density),
-      seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)),
+      seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)), ...shapes,
     };
   }
   // All bands together stay within 0.2u, so a border never crowds the text out. The widest band steps down one step at a
@@ -83,7 +94,7 @@
       ...(typeof s.cornerSize === 'number' && isFinite(s.cornerSize) ? { cornerSize: num(s.cornerSize, 0.3, 2, 1) } : {}),
       ...([1, 2, 3].includes(s.cornerLevel) ? { cornerLevel: s.cornerLevel } : {}),
       pieces: pieces.slice(0, 6).filter(obj).map(cleanPiece),
-      frieze: z ? { el: one(z.el, ELEMENTS, 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
+      frieze: z ? { el: one(z.el, ELEMENTS.filter(e => e !== 'shapes'), 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
     };
   }
 
@@ -812,7 +823,7 @@
     };
   }
 
-  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

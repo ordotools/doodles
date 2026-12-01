@@ -446,4 +446,16 @@ assert.deepStrictEqual(A.along([[0, 0], [100, 0]], 10, 5, (L, i) => i).length, A
   assert.ok(collars.length >= 2, 'collars drawn');
   for (const [x, y] of collars) assert.ok(Math.min(...path.map(([px, py]) => Math.hypot(px - x, py - y))) < 0.5, 'collar on the rope path');
 }
+// shapes bands: new fields only on shapes bands, cleaned and idempotent
+assert.ok(!('shape' in B.cleanSpec(ds).bands[0]), 'other bands gain nothing');
+const sb = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes' }] }).bands[0];
+assert.deepStrictEqual([sb.shape, sb.shape2, sb.links, sb.link], [{ kind: 'circle', size: 0.7, level: 1, turn: 'text' }, undefined, 'none', 5]);
+const sj = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', shape: { kind: 'dragon', size: 9, level: 7, turn: 'sideways' }, shape2: 'x', links: 'wiggle', link: 12 }] });
+assert.deepStrictEqual(sj.bands[0].shape, { kind: 'circle', size: 1, level: 1, turn: 'text' });
+assert.ok(!('shape2' in sj.bands[0]) && sj.bands[0].links === 'none' && sj.bands[0].link === 5);
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sj))), sj);
+const sp2 = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', shape: { kind: 'fleur', size: 0.9, level: 2, turn: 'alt' }, shape2: { kind: 'cross', size: 0.4, level: 1, turn: 'upright' }, links: 'zigzag', link: 0 }] });
+assert.deepStrictEqual(B.cleanSpec(sp2), sp2);
+assert.deepStrictEqual(sp2.bands[0].shape2, { kind: 'cross', size: 0.4, level: 1, turn: 'upright' });
+assert.strictEqual(B.cleanSpec({ ...ds, frieze: { el: 'shapes', bg: 3, fg: 1, fg2: 2 } }).frieze.el, 'rosette', 'no shapes frieze');
 console.log('ok');
