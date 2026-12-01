@@ -388,4 +388,31 @@ for (const [shape, W, H] of [['square', 288, 288], ['pointed', 560, 1250], ['rou
   const big = B.borderSVG(cs({ cornerSize: 2 }), pal, 'square', 700, 900, 300, 1).top.match(/translate\(([\d.]+) ([\d.]+)\)/);
   assert.ok(Math.abs(+big[1] - +big[2]) < 1e-6 || Math.abs(+big[1] - (900 - +big[2])) < 1e-6, 'corner on the diagonal');
 }
+// a volute stays inside its band and short of the piece
+for (const side of [-1, 1]) {
+  const v = B.voluteGeom([100, 50], [0, -1], side, 20);
+  assert.ok(v.every(([x]) => Math.abs(x - 100) <= 10 + 1e-9), 'volute inside the band');
+  assert.ok(v.every(([, y]) => y <= 50 + 1e-9 && 50 - y <= 0.6 * 20), 'volute ahead of the collar, short of the piece');
+  assert.ok(Math.sign(v.at(-1)[0] - 100) === side, 'curls to its side');
+}
+assert.deepStrictEqual(B.subPath([[0, 0], [10, 0], [10, 10]], 5, 15), [[5, 0], [10, 0], [10, 5]]);
+assert.deepStrictEqual(A.along([[0, 0], [100, 0]], 10, 5, (L, i) => i).length, A.along([[0, 0], [100, 0]], 10, 5, (L, i) => i, 5).length, 'end padding defaults to the start padding');
+// "stop and curl": no motif tile and no rope inside the cut; "run under" draws the band as before
+{
+  const rope = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'rope', w: 0.06, size: 0.6 }], corner: 'none' });
+  const run = B.cleanSpec({ ...rope, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text' }] });
+  const stop = B.cleanSpec({ ...rope, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop' }] });
+  const a = B.borderSVG(run, pal, 'square', 700, 900, 300, 1), b = B.borderSVG(stop, pal, 'square', 700, 900, 300, 1);
+  const bare = s => s.replace(/b\d+-/g, 'ID-'); // ids hash the whole spec, pieces included
+  assert.strictEqual(bare(a.svg), bare(B.borderSVG(rope, pal, 'square', 700, 900, 300, 1).svg), 'run under leaves the band alone');
+  const p = B.piecePlaces(stop, 'square', 700, 900, 300, 1)[0];
+  const near = svg => [...svg.matchAll(/translate\(([\d.]+) ([\d.]+)\) rotate/g)].map(m => [+m[1], +m[2]]).filter(([x]) => Math.abs(x - p.x) < 15);
+  assert.ok(near(a.svg).some(([, y]) => Math.abs(y - p.y) < p.r), 'run under draws rope under the piece');
+  assert.ok(near(b.svg).every(([, y]) => Math.abs(y - p.y) > p.r), 'nothing of the band drawn under the piece');
+  assert.ok(near(b.svg).length > 20, 'the rest of the side is still drawn');
+  const dots = B.cleanSpec({ ...stop, bands: [{ ...ds.bands[0], el: 'dots', w: 0.06 }] });
+  const t = near(B.borderSVG(dots, pal, 'square', 700, 900, 300, 1).svg);
+  assert.ok(t.length > 10 && t.every(([, y]) => Math.abs(y - p.y) > p.r), 'tiles stop short of the piece');
+  for (const el of ['plait', 'scroll']) B.borderSVG(B.cleanSpec({ ...stop, bands: [{ ...ds.bands[0], el, w: 0.06 }] }), pal, 'round', 700, 900, 300, 1); // draws without throwing
+}
 console.log('ok');

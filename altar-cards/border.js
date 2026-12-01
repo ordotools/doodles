@@ -296,16 +296,82 @@
   }
 
   // A band whose element follows a path along each side (rope, plait, scrolling vine).
-  function pathOne(b, side, w, colors, Q) {
-    const { fx, u, idp } = Q.cx, pts = pathAlong(side, b.curve, b.period * w, b.amp * w);
-    if (b.el === 'plait') return plaitSVG(pts, w, colors, fx, u, idp, b.size);
-    if (b.el === 'scroll') return scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp);
-    const Wr = w * b.size;
-    let s = ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
-    if (b.curve === 'swag') for (const [x, y] of cusps(side, b.period * w, b.amp * w)) s += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`;
-    return s;
+  // ---------- Cutting a band round a piece ----------
+  // The polyline between arc lengths s0 and s1.
+  function subPath(pts, s0, s1) {
+    const wk = walker(pts), out = [wk.at(s0).slice(0, 2)];
+    let cum = 0;
+    for (let i = 1; i < pts.length; i++) {
+      cum += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (cum > s0 + 1e-9 && cum < s1 - 1e-9) out.push(pts[i].slice());
+    }
+    out.push(wk.at(s1).slice(0, 2));
+    return out;
   }
-  const pathBand = (b, shape, W, H, c, w, colors, Q) => sides(shape, W, H, c).map(side => pathOne(b, side, w, colors, Q)).join('');
+  // Arc length along pts of the point nearest to q.
+  function nearestS(pts, q) {
+    let best = Infinity, at = 0, cum = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1e-12;
+      const t = Math.max(0, Math.min(1, ((q[0] - x0) * dx + (q[1] - y0) * dy) / (L * L))), d = Math.hypot(x0 + dx * t - q[0], y0 + dy * t - q[1]);
+      if (d < best) { best = d; at = cum + t * L; }
+      cum += L;
+    }
+    return at;
+  }
+  // The intervals of [0, len] left once cuts ([s0, s1], any order) are taken out: [[a, b], ...].
+  function runsOf(len, cuts) {
+    const out = [];
+    let a = 0;
+    for (const [c0, c1] of [...cuts].sort((p, q) => p[0] - q[0])) { if (c0 > a) out.push([a, Math.min(c0, len)]); a = Math.max(a, c1); }
+    if (a < len) out.push([a, len]);
+    return out.filter(([x, y]) => y - x > 1e-6);
+  }
+  // A curl where a band stops at a piece: from the collar p, heading dir (unit, towards the piece), a short bend out to
+  // side (+1/-1) and then a logarithmic spiral turning further out. Sized by the band width w, inside the band.
+  function voluteGeom(p, dir, side, w) {
+    const n = [-dir[1] * side, dir[0] * side], k = [p[0] + dir[0] * 0.24 * w, p[1] + dir[1] * 0.24 * w];
+    const q = [p[0] + dir[0] * 0.34 * w + n[0] * 0.17 * w, p[1] + dir[1] * 0.34 * w + n[1] * 0.17 * w], out = [];
+    for (let i = 0; i <= 20; i++) { const t = i / 20, m = 1 - t; out.push([m * m * p[0] + 2 * m * t * k[0] + t * t * q[0], m * m * p[1] + 2 * m * t * k[1] + t * t * q[1]]); }
+    const tl = Math.hypot(q[0] - k[0], q[1] - k[1]), T = [(q[0] - k[0]) / tl, (q[1] - k[1]) / tl], R0 = 0.1 * w, turns = 1.25, b = Math.log(3.4) / (turns * 2 * Math.PI);
+    const N = [-T[1] * side, T[0] * side], c = [q[0] + N[0] * R0, q[1] + N[1] * R0], a0 = Math.atan2(q[1] - c[1], q[0] - c[0]);
+    const sg = Math.sign(-Math.sin(a0) * T[0] + Math.cos(a0) * T[1]) || 1;
+    for (let i = 1; i <= 60; i++) { const th = turns * 2 * Math.PI * i / 60, r = R0 * Math.exp(-b * th), a = a0 + sg * th; out.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); }
+    return out;
+  }
+  // One tapering outline along pts, width w0 at the start to w1 at the end, painted in the band's main colour.
+  function tendrilSVG(pts, w0, w1, colors, Q) {
+    const n = pts.length, L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], ang = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2, h = (w0 + (w1 - w0) * i / (n - 1)) / 2;
+      L.push([pts[i][0] + Math.cos(ang) * h, pts[i][1] + Math.sin(ang) * h]); R.push([pts[i][0] - Math.cos(ang) * h, pts[i][1] - Math.sin(ang) * h]);
+    }
+    const d = 'M' + [...L, ...R.reverse()].map(([x, y]) => f(x) + ',' + f(y)).join('L') + 'Z';
+    return Q.paint(a => `<path d="${d}" ${a}/>`, colors.fg, shine);
+  }
+  // A path element along one side; cuts ([s0, s1] along the side) leave gaps that end in a collar and two curls.
+  function pathOne(b, side, w, colors, Q, cuts = []) {
+    const { fx, u, idp } = Q.cx, all = pathAlong(side, b.curve, b.period * w, b.amp * w), Wr = w * b.size;
+    const draw = pts => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
+    const studs = () => b.el === 'rope' && b.curve === 'swag' ? cusps(side, b.period * w, b.amp * w) : [];
+    if (!cuts.length) return draw(all) + studs().map(([x, y]) => `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`).join('');
+    const wk = walker(side), len = wk.len, N = all.length - 1, runs = runsOf(len, cuts), inCut = s => cuts.some(([c0, c1]) => s > c0 && s < c1);
+    const collarR = b.el === 'rope' ? Math.max(0.21 * w, 0.55 * Wr) : 0.25 * w;
+    let s = '', ends = '';
+    for (const [a, z] of runs) {
+      const pts = all.slice(Math.round(a / len * N), Math.round(z / len * N) + 1);
+      if (pts.length >= 2) s += draw(pts);
+      for (const [at, toward] of [[a, -1], [z, 1]]) {
+        if (at <= 1e-6 || at >= len - 1e-6) continue; // a corner end, not a cut
+        const [x, y, ang] = wk.at(at), r = ang * Math.PI / 180, dir = [Math.cos(r) * toward, Math.sin(r) * toward];
+        ends += tendrilSVG(voluteGeom([x, y], dir, 1, w), 0.13 * w, 0.035 * w, colors, Q) + tendrilSVG(voluteGeom([x, y], dir, -1, w), 0.13 * w, 0.035 * w, colors, Q);
+        ends += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', collarR, colors, fx, idp, u)}</g>`;
+      }
+    }
+    for (const [x, y] of studs()) if (!inCut(nearestS(side, [x, y]))) s += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`;
+    return s + ends;
+  }
+  const pathBand = (b, shape, W, H, c, w, colors, Q, cuts = [[], [], [], []]) => sides(shape, W, H, c).map((side, k) => pathOne(b, side, w, colors, Q, cuts[k])).join('');
 
   // ---------- Placed pieces and corner pieces, centred at (0, 0) with radius r ----------
   function pieceSVG(kind, r, colors, fx, idp = 'b0', u = 480, opts = {}) {
@@ -410,13 +476,15 @@
     const m0 = SCALE.margin * u, B = bandsInset(spec, u, width), R0 = (B - m0) / 2, fb = spec.frieze ? SCALE.frieze * u * width : 0, gap = SCALE.gap * u, out = [];
     for (const p of spec.pieces) {
       const r0 = pieceRadius(p.size, m0, B, u), pos = p.pos || 0, turn = p.turn || 'upright';
+      let inset = 0; // the centre's distance in from the face edge
       const put = (side, seg, k, r) => { // k: arc length along seg (clamped by the caller)
         const wk = walker(seg), [x, y, a] = wk.at(k), base = turn === 'upright' ? 0 : a + (turn === 'out' ? 180 : 0);
-        out.push({ x, y, r, rot: base + p.rot, kind: p.kind, level: p.level || 2, aspect: p.kind === 'diamond' ? 0.6 : 1, side, s: k, piece: p });
+        out.push({ x, y, r, o: inset, rot: base + p.rot, kind: p.kind, level: p.level || 2, aspect: p.kind === 'diamond' ? 0.6 : 1, side, s: k, piece: p });
       };
       const slide = (seg, r, dir) => { const len = walker(seg).len, range = Math.max(0, len / 2 - r - R0 - gap); return len / 2 + dir * pos * range; };
-      if (p.at === 'bottom' && fb) { const r = Math.min(r0, fb / 2), seg = [[W - B, H - B - fb / 2], [B, H - B - fb / 2]]; put(3, seg, slide(seg, r, -1), r); continue; }
+      if (p.at === 'bottom' && fb) { const r = Math.min(r0, fb / 2), seg = [[W - B, H - B - fb / 2], [B, H - B - fb / 2]]; inset = B + fb / 2; put(3, seg, slide(seg, r, -1), r); continue; }
       const o = Math.max(m0 + R0, r0), sd = sides(shape, W, H, o);
+      inset = o;
       if (p.at === 'sides') { put(0, sd[0], slide(sd[0], r0, 1), r0); put(2, sd[2], slide(sd[2], r0, -1), r0); }
       else if (p.at === 'top') { const len = walker(sd[1]).len; put(1, sd[1], shape === 'square' ? slide(sd[1], r0, 1) : len / 2, r0); }
       else put(3, sd[3], slide(sd[3], r0, -1), r0);
@@ -586,10 +654,16 @@
   }
 
   // blocks: true for all four corners, or [bottom-left, top-left, top-right, bottom-right].
-  function motifRing(shape, W, H, c, w, motif, colors, blocks, Q, density = 0.5) {
+  // cuts: per side, [s0, s1] gaps round pieces; each run between them holds a whole number of tiles.
+  function motifRing(shape, W, H, c, w, motif, colors, blocks, Q, density = 0.5, cuts = [[], [], [], []]) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1];
     const M = MOTIFS[motif] || MOTIFS.plain, tile = M.tile * w * (motif === 'dots' || motif === 'beads' ? 1.6 - 1.2 * density : 1); // density spaces dots and beads
-    let o = segs.map(seg => along(seg, tile, w / 2, (L, i) => M.draw(L, w, colors, i, Q))).join('');
+    const tiles = (pts, p0, p1) => along(pts, tile, p0, (L, i) => M.draw(L, w, colors, i, Q), p1);
+    let o = segs.map((seg, k) => {
+      if (!cuts[k].length) return tiles(seg, w / 2, w / 2);
+      const len = walker(seg).len;
+      return runsOf(len, cuts[k]).map(([a, z]) => tiles(subPath(seg, a, z), a <= 1e-6 ? w / 2 : 0, z >= len - 1e-6 ? w / 2 : 0)).join('');
+    }).join('');
     const which = Array.isArray(blocks) ? blocks : [blocks, blocks, blocks, blocks];
     for (const [k, [x, y]] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]].entries()) {
       if (!which[k]) continue;
@@ -622,12 +696,22 @@
     const blocks = topOnly ? [true, false, false, true] : spec.corner === 'block' || (spec.corner === 'capitals' && !caps);
     let d = m0, s = '';
     const rules = [];
+    // pieces set to "stop and curl" cut every band they cover, along each band's own centreline
+    const places = piecePlaces(spec, shape, W, H, u, width), cutters = places.filter(p => p.piece.cut === 'stop'), g = SCALE.steps[1] * u;
+    const cutsFor = (d, w, path) => {
+      const out = [[], [], [], []];
+      if (!cutters.length) return out;
+      const sd = sides(shape, W, H, d + w / 2);
+      for (const p of cutters) if (p.o - p.r < d + w && p.o + p.r > d) { const s = nearestS(sd[p.side], [p.x, p.y]), h = p.r + (path ? 0.6 * w : g); out[p.side].push([s - h, s + h]); }
+      return out;
+    };
     for (const b of spec.bands) {
       const w = b.w * u * width;
       s += groundSVG(b, pal, ring(d) + ring(d + w), ring(d + e), ring(d + w - e), idp, u, use);
       const c = colorsOf(pal, b);
       if (b.el === 'rope') use.rope = true;
-      s += `<g${S}>${PATH_ELEMENTS.includes(b.el) ? pathBand(b, shape, W, H, d + w / 2, w, c, Q) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, blocks, Q, b.density)}</g>`;
+      const path = PATH_ELEMENTS.includes(b.el), cuts = cutsFor(d, w, path);
+      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, blocks, Q, b.density, cuts)}</g>`;
       rules.push(d);
       d += w;
     }
@@ -664,7 +748,7 @@
       const at = [[o, H - o, -135], [o, so, -45], [W - o, so, 45], [W - o, H - o, 135]].filter((_, k) => !topOnly || k === 1 || k === 2);
       for (const [x, y, a] of at) pcs += `<g data-pc="1" transform="translate(${f(x)} ${f(y)})${turns ? ` rotate(${a})` : ''}">${pieceSVG(spec.corner, r, ca, fx, idp, u, { level: spec.cornerLevel || 2, aspect: 1 })}</g>`;
     }
-    for (const p of piecePlaces(spec, shape, W, H, u, width)) {
+    for (const p of places) {
       const own = { ...ca, ...(p.piece.fg !== undefined ? { fg: col(pal, p.piece.fg) } : {}), ...(p.piece.fg2 !== undefined ? { fg2: col(pal, p.piece.fg2) } : {}) };
       pcs += `<g data-pc="1" transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f(p.rot)})">${pieceSVG(p.kind, p.r, own, fx, idp, u, { level: p.level, aspect: p.aspect })}</g>`;
     }
@@ -707,7 +791,7 @@
     };
   }
 
-  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

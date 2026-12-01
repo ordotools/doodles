@@ -191,9 +191,9 @@
       },
     };
   }
-  // Repeat a tile along a polyline, stretched so a whole number fits. Local -y points outward.
-  function along(pts, tile, pad, draw) {
-    const wk = walker(pts), s0 = pad, s1 = wk.len - pad;
+  // Repeat a tile along a polyline, stretched so a whole number fits. Local -y points outward. pad2: padding at the end.
+  function along(pts, tile, pad, draw, pad2 = pad) {
+    const wk = walker(pts), s0 = pad, s1 = wk.len - pad2;
     if (s1 - s0 < tile * 0.5) return '';
     const n = Math.max(1, Math.round((s1 - s0) / tile)), step = (s1 - s0) / n;
     let o = '';
