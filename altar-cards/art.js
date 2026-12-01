@@ -25,6 +25,45 @@
     requiem: { name: 'Requiem', ink: '#1c1c1c', rubric: '#6e5836', rule: '#1c1c1c', gold: '#9c8656', colors: ['#3b3b3b', '#7c7365', '#a08956', '#161616', '#d2ccc0'] },
   };
 
+  // ---------- Colour maths: OKLCH (perceptual lightness, chroma, hue) and WCAG contrast ----------
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const toLin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const toSrgb = v => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  const linOf = hex => [1, 3, 5].map(i => toLin(parseInt(hex.slice(i, i + 2), 16) / 255));
+  function oklch(hex) {
+    const [r, g, b] = linOf(hex);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    const C = Math.hypot(A, B);
+    return [L, C, C < 1e-4 ? 0 : (Math.atan2(B, A) * 180 / Math.PI + 360) % 360];
+  }
+  // linear sRGB for an OKLCH colour (may fall outside 0..1)
+  function linFromLch([L, C, h]) {
+    const a = C * Math.cos(h * Math.PI / 180), b = C * Math.sin(h * Math.PI / 180);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+  }
+  // Out-of-gamut colours keep their lightness and hue and lose chroma until they fit.
+  function hexOf([L, C, h]) {
+    L = Math.min(1, Math.max(0, L));
+    const fits = c => linFromLch([L, c, h]).every(v => v >= -1e-6 && v <= 1 + 1e-6);
+    if (!fits(C)) { let lo = 0, hi = C; for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; } C = lo; }
+    return '#' + linFromLch([L, C, h]).map(v => Math.round(Math.min(1, Math.max(0, toSrgb(Math.min(1, Math.max(0, v))))) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  const lum = hex => { const [r, g, b] = linOf(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  // A palette from storage, a file or a saved border: all eight colours valid, or nothing.
+  function cleanPalette(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.colors) || raw.colors.length !== 5) return null;
+    const all = [...raw.colors, raw.gold, raw.rule, raw.ink];
+    if (!all.every(c => typeof c === 'string' && HEX.test(c))) return null;
+    const lc = c => c.toLowerCase();
+    return { name: 'Custom', colors: raw.colors.map(lc), gold: lc(raw.gold), rule: lc(raw.rule), ink: lc(raw.ink) };
+  }
+
   // ---------- Shapes ----------
   // y of the top edge at x, for a panel W wide whose outline is inset by d (d < 0 grows outward).
   // Insets share the outer curve's centres, so every band is truly concentric.
@@ -245,7 +284,7 @@
     return [1, MID_COL, 1].map(k => { const p = { x, w: c * k }; x += p.w + gut; return p; });
   }
 
-  const API = { PALETTES, PAPERS, MAX_LONG, MAX_SHORT, f, rng, hash, topY, outlinePts, pathD, lineD, walker, along, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns, EDGE, root2Set, framed, unit };
+  const API = { PALETTES, PAPERS, oklch, hexOf, contrast, cleanPalette, MAX_LONG, MAX_SHORT, f, rng, hash, topY, outlinePts, pathD, lineD, walker, along, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns, EDGE, root2Set, framed, unit };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Art = API;
 })(this);

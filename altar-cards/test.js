@@ -185,4 +185,16 @@ assert.deepStrictEqual(r2(10.03, 2.06, 0.9), r2(10, 2, 0.875));                 
 // the card unit: unchanged for 8 × 10, narrower for a narrow side card
 assert.strictEqual(A.unit(10, 8), 5);
 assert.strictEqual(A.unit(10, 5.5), 3.4375);
+// colour maths: OKLCH round trip, gamut mapping, WCAG contrast, palette cleaning
+for (const p of Object.values(A.PALETTES)) for (const c of [...p.colors, p.gold, p.ink]) assert.strictEqual(A.hexOf(A.oklch(c)), c, 'oklch round trip ' + c);
+assert.ok(Math.abs(A.oklch('#ffffff')[0] - 1) < 1e-3 && A.oklch('#ffffff')[1] < 1e-3);
+assert.match(A.hexOf([0.7, 0.4, 145]), /^#[0-9a-f]{6}$/);                 // far out of gamut: chroma gives way
+assert.ok(Math.abs(A.oklch(A.hexOf([0.7, 0.4, 145]))[0] - 0.7) < 0.01, 'gamut mapping keeps lightness');
+assert.ok(Math.abs(A.contrast('#000000', '#ffffff') - 21) < 1e-9);
+assert.strictEqual(A.contrast('#4c8aa3', '#4c8aa3'), 1);
+const goodPal = { colors: ['#4C8AA3', '#3d7a56', '#dc7444', '#5b3b29', '#a8cdd9'], gold: '#c4963e', rule: '#26332f', ink: '#2a2521' };
+assert.deepStrictEqual(A.cleanPalette(goodPal), { name: 'Custom', ...goodPal, colors: goodPal.colors.map(c => c.toLowerCase()) });
+assert.strictEqual(A.cleanPalette({ ...goodPal, colors: goodPal.colors.slice(0, 4) }), null);
+assert.strictEqual(A.cleanPalette({ ...goodPal, gold: 'red' }), null);
+assert.strictEqual(A.cleanPalette('nope'), null);
 console.log('ok');
