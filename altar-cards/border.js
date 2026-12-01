@@ -55,6 +55,17 @@
     }
     return out;
   }
+  // A piece keeps today's four fields; the newer ones stay absent unless set and valid, so old specs clean to themselves.
+  const TURNS = ['upright', 'text', 'out'], CUTS = ['under', 'stop'];
+  function cleanPiece(p) {
+    const o = { kind: one(p.kind, [...KINDS, ...Object.keys(SHAPES)], 'boss'), at: one(p.at, PLACES, 'sides'), size: num(p.size, 0.3, 2, 0.6), rot: num(p.rot, -180, 180, 0) };
+    if (typeof p.pos === 'number' && isFinite(p.pos)) o.pos = num(p.pos, -1, 1, 0);
+    if ([1, 2, 3].includes(p.level)) o.level = p.level;
+    if (TURNS.includes(p.turn)) o.turn = p.turn;
+    for (const k of ['fg', 'fg2']) if (slot(p[k], null) !== null) o[k] = p[k];
+    if (CUTS.includes(p.cut)) o.cut = p.cut;
+    return o;
+  }
   function cleanSpec(raw) {
     const d = defaultSpec(), s = obj(raw);
     if (!s) return d;
@@ -68,7 +79,7 @@
       fx: Object.fromEntries(FX.map(k => [k, num(fx[k], 0, 1, d.fx[k])])),
       bands: capWidths(Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands),
       corner: one(s.corner, CORNERS, 'block'),
-      pieces: pieces.slice(0, 6).filter(obj).map(p => ({ kind: one(p.kind, KINDS, 'boss'), at: one(p.at, PLACES, 'sides'), size: num(p.size, 0.3, 1, 0.6), rot: num(p.rot, -180, 180, 0) })),
+      pieces: pieces.slice(0, 6).filter(obj).map(cleanPiece),
       frieze: z ? { el: one(z.el, ELEMENTS, 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
     };
   }
@@ -359,15 +370,41 @@
   }
   const bandsInset = (spec, u, width) => SCALE.margin * u + spec.bands.reduce((a, b) => a + b.w * u * width, 0);
   // Pieces sit on the border's midline, at most as wide as the border, so they never reach the text.
+  // Size up to 1 is a fraction of the border's half-width R0, as always. From 1 to 2 the radius grows to the size whose
+  // inner edge sits one s5 past the text start with its outer edge on the face edge. A piece sits on the midline until
+  // its outer edge reaches the face, then grows inward only. Inset of the centre: max(midline, r). In units of u when u = 1.
+  function pieceRadius(size, m0, B, u) {
+    const R0 = (B - m0) / 2, Rmax = (B + SCALE.inset * u + SCALE.steps[5] * u) / 2;
+    return size <= 1 ? size * R0 : R0 + (size - 1) * (Rmax - R0);
+  }
+  // How far each piece's inner edge passes the start of the text, in units of u (positive: it reaches the text).
+  function pieceReach(spec, width = 1) {
+    const m0 = SCALE.margin, B = m0 + spec.bands.reduce((a, b) => a + b.w * width, 0), R0 = (B - m0) / 2, T = B + SCALE.inset;
+    const fb = spec.frieze ? SCALE.frieze * width : 0;
+    return spec.pieces.map(p => {
+      const r = pieceRadius(p.size, m0, B, 1), name = PIECE_LABELS[p.kind], place = p.at;
+      if (p.at === 'bottom' && fb) { const rr = Math.min(r, fb / 2); return { name, place, into: B + fb / 2 + rr - (T + fb) }; }
+      return { name, place, into: Math.max(m0 + R0, r) + r - T };
+    });
+  }
+  // Pieces centred on the border's midline (or inward of it once they overhang), each with the side it sits on (0 left,
+  // 1 top, 2 right, 3 bottom) and its arc length s along that side's centreline. Position slides along the straight side,
+  // stopping short of the corner pieces; both side pieces mirror. turn: 'upright' (rot only), 'text' (base towards the
+  // text, turning with the side), 'out' (that plus 180).
   function piecePlaces(spec, shape, W, H, u, width = 1) {
-    const m0 = SCALE.margin * u, B = bandsInset(spec, u, width), c = (m0 + B) / 2, R0 = (B - m0) / 2, sd = sides(shape, W, H, c), fb = spec.frieze ? SCALE.frieze * u * width : 0;
-    const mid = seg => { const wk = walker(seg), [x, y] = wk.at(wk.len / 2); return [x, y]; }, out = [];
+    const m0 = SCALE.margin * u, B = bandsInset(spec, u, width), R0 = (B - m0) / 2, fb = spec.frieze ? SCALE.frieze * u * width : 0, gap = SCALE.gap * u, out = [];
     for (const p of spec.pieces) {
-      const at = (x, y, r = R0) => out.push({ x, y, r: p.size * r, rot: p.rot, kind: p.kind });
-      if (p.at === 'sides') { at(...mid(sd[0])); at(...mid(sd[2])); }
-      else if (p.at === 'top') at(W / 2, topY(shape, W, c, W / 2));
-      else if (fb) at(W / 2, H - B - fb / 2, Math.min(R0, fb / 2));
-      else at(...mid(sd[3]));
+      const r0 = pieceRadius(p.size, m0, B, u), pos = p.pos || 0, turn = p.turn || 'upright';
+      const put = (side, seg, k, r) => { // k: arc length along seg (clamped by the caller)
+        const wk = walker(seg), [x, y, a] = wk.at(k), base = turn === 'upright' ? 0 : a + (turn === 'out' ? 180 : 0);
+        out.push({ x, y, r, rot: base + p.rot, kind: p.kind, level: p.level || 2, aspect: p.kind === 'diamond' ? 0.6 : 1, side, s: k, piece: p });
+      };
+      const slide = (seg, r, dir) => { const len = walker(seg).len, range = Math.max(0, len / 2 - r - R0 - gap); return len / 2 + dir * pos * range; };
+      if (p.at === 'bottom' && fb) { const r = Math.min(r0, fb / 2), seg = [[W - B, H - B - fb / 2], [B, H - B - fb / 2]]; put(3, seg, slide(seg, r, -1), r); continue; }
+      const o = Math.max(m0 + R0, r0), sd = sides(shape, W, H, o);
+      if (p.at === 'sides') { put(0, sd[0], slide(sd[0], r0, 1), r0); put(2, sd[2], slide(sd[2], r0, -1), r0); }
+      else if (p.at === 'top') { const len = walker(sd[1]).len; put(1, sd[1], shape === 'square' ? slide(sd[1], r0, 1) : len / 2, r0); }
+      else put(3, sd[3], slide(sd[3], r0, -1), r0);
     }
     return out;
   }
@@ -492,6 +529,7 @@
     for (const b of spec.bands) { run = DETAILED.includes(b.el) ? run + 1 : 0; most = Math.max(most, run); }
     if (most >= 3) out.push('Several detailed bands sit together. Make one of them plain or dots.');
     if (fx.shade + fx.shadow + fx.wobble + fx.grain > 3.2) out.push('The effects are strong enough to look like a filter. Ease one of them off.');
+    for (const r of pieceReach(spec, width)) if (r.into > 1e-9) out.push(`The ${r.name.toLowerCase()} on the ${r.place} reaches into the text. Make it smaller.`);
     return out;
   }
   // The slot (0-5) whose hue is furthest round the colour wheel from this one, among those that stand out from it
@@ -633,7 +671,7 @@
     };
   }
 
-  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

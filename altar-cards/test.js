@@ -304,4 +304,54 @@ for (const k of names) {
   assert.ok(n(1) < n(2) && n(2) < n(3), k + ' complexity adds layers');
   assert.strictEqual(B.shapeSVG(k, 20, { level: 2 }, c, Q), B.shapeSVG(k, 20, { level: 2 }, c, Q));
 }
+// pieces: old fields place exactly as before; new fields are optional and cleaned
+const oldP = B.cleanSpec({ ...ds, pieces: [{ kind: 'boss', at: 'sides', size: 1, rot: 0 }] });
+assert.deepStrictEqual(Object.keys(oldP.pieces[0]), ['kind', 'at', 'size', 'rot']);
+const junk = B.cleanSpec({ ...ds, pieces: [{ kind: 'dragon', at: 'sides', size: 9, rot: 0, pos: NaN, turn: 'sideways', cut: 1, fg: 7, level: 9 }] });
+assert.deepStrictEqual(junk.pieces[0], { kind: 'boss', at: 'sides', size: 2, rot: 0 });
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(junk))), junk);
+const fl = B.cleanSpec({ ...ds, pieces: [{ kind: 'fleur', at: 'sides', size: 1.5, rot: 0, pos: 0.5, turn: 'text', cut: 'stop', fg: 5, fg2: 0, level: 3 }] });
+assert.deepStrictEqual(fl.pieces[0], { kind: 'fleur', at: 'sides', size: 1.5, rot: 0, pos: 0.5, level: 3, turn: 'text', fg: 5, fg2: 0, cut: 'stop' });
+assert.deepStrictEqual(B.cleanSpec(fl), fl);
+// position slides along the side, both sides mirror, and a piece never leaves its straight side
+// (a pointed arch as wide as 1700 x 1250 springs below the card and has no straight side, so the arched case is a column)
+for (const [shape, W, H] of [['square', 288, 288], ['pointed', 560, 1250], ['round', 700, 900]]) {
+  const u = H / 2, top = B.sides(shape, W, H, 0)[1][0][1];
+  for (const pos of [-1, 0, 1]) for (const size of [0.3, 1, 2]) {
+    const sp = B.cleanSpec({ ...ds, corner: 'boss', pieces: [{ kind: 'diamond', at: 'sides', size, rot: 0, pos }] }), pl = B.piecePlaces(sp, shape, W, H, u, 1);
+    assert.strictEqual(pl.length, 2);
+    assert.ok(Math.abs(pl[0].y - pl[1].y) < 1e-9 && Math.abs(pl[0].x - (W - pl[1].x)) < 1e-9, 'sides mirror');
+    for (const p of pl) assert.ok(p.x - p.r >= -1e-9 && p.x + p.r <= W + 1e-9, 'never past the face');
+    const R0 = (B.borderSVG(sp, pal, shape, W, H, u, 1).inset - B.SCALE.margin * u) / 2;
+    assert.ok(pl[0].y - pl[0].r >= top + R0 - 1e-6 && pl[0].y + pl[0].r <= H - R0 + 1e-6, shape + ' clear of the corners');
+  }
+  const at = pos => B.piecePlaces(B.cleanSpec({ ...ds, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, pos }] }), shape, W, H, u, 1)[0].y;
+  assert.ok(at(1) < at(0) && at(0) < at(-1), shape + ' position 1 is up');
+}
+// size ≤ 1 is today's size; size 2 reaches one s5 past the text start, outer edge on the face edge
+{
+  const u = 300, sp = s => B.cleanSpec({ ...ds, pieces: [{ kind: 'circle', at: 'sides', size: s, rot: 0 }] });
+  const o = B.borderSVG(sp(1), pal, 'square', 700, 900, u, 1), m0 = B.SCALE.margin * u, R0 = (o.inset - m0) / 2;
+  const p1 = B.piecePlaces(sp(1), 'square', 700, 900, u, 1)[0], p2 = B.piecePlaces(sp(2), 'square', 700, 900, u, 1)[0];
+  assert.ok(Math.abs(p1.r - R0) < 1e-9 && Math.abs(p1.x - (m0 + R0)) < 1e-9);
+  assert.ok(Math.abs(p2.x - p2.r) < 1e-9, 'grows inward once it touches the face');
+  assert.ok(Math.abs(p2.x + p2.r - (o.inset + B.SCALE.inset * u + B.SCALE.steps[5] * u)) < 1e-6);
+}
+// rotation: upright keeps rot; base to the text follows the side; outward is that plus 180
+{
+  const rot = turn => B.piecePlaces(B.cleanSpec({ ...ds, pieces: [{ kind: 'fleur', at: 'sides', size: 1, rot: 15, turn }] }), 'square', 700, 900, 300, 1).map(p => Math.round(p.rot));
+  assert.deepStrictEqual(rot('upright'), [15, 15]);
+  assert.deepStrictEqual(rot('text'), [-75, 105]);
+  assert.deepStrictEqual(rot('out'), [105, 285]);
+}
+// the warning: none at size 1, one note at size 2; the sidebar's width can push a piece in
+{
+  const sp = s => B.cleanSpec({ ...ds, pieces: [{ kind: 'diamond', at: 'sides', size: s, rot: 0 }] });
+  assert.ok(B.pieceReach(sp(1), 1).every(r => r.into <= 0));
+  assert.ok(B.pieceReach(sp(2), 1)[0].into > 0);
+  assert.ok(B.busyness(sp(2), 1).includes('The diamond on the sides reaches into the text. Make it smaller.'));
+  const edge = B.cleanSpec({ ...ds, pieces: [{ kind: 'diamond', at: 'sides', size: 1.6, rot: 0 }] });
+  // reach and text start both move with the bands, so width never pushes a piece into the text: size alone decides
+  assert.ok(Math.abs(B.pieceReach(edge, 0.6)[0].into - B.pieceReach(edge, 1.5)[0].into) < 1e-12, 'width leaves the reach alone');
+}
 console.log('ok');
