@@ -30,7 +30,17 @@
   <aside class="side" id="side">
     <details open>
       <summary>Size and paper</summary>
+      <div class="field"><span class="lbl">Proportion</span>
+        <div class="seg small">
+          <label><input type="radio" name="paper.fit" value="root2"><span>Matched set (√2)</span></label>
+          <label><input type="radio" name="paper.fit" value="custom"><span>Custom sizes</span></label>
+        </div>
+      </div>
       <p class="note">The size you cut the card to, width × height. All three cards share one height. The outer ¼ in stays blank for the frame or mat to cover.</p>
+      <div id="root2Fields">
+        <label class="row">Mat <span><input type="number" data-k="paper.mat" min="0" max="4" step="0.125" aria-label="Mat width in inches"> in</span></label>
+        <label class="row">Frame moulding <span><input type="number" data-k="paper.moulding" min="0.25" max="3" step="0.125" aria-label="Frame moulding width in inches"> in</span></label>
+      </div>
       <div class="field"><span class="lbl">Side cards</span>
         <div class="dims">
           <input type="number" data-k="paper.sideW" min="3" max="18.5" step="0.125" aria-label="Side card width in inches"> ×
@@ -47,6 +57,10 @@
         </div>
       </div>
       <label class="row">Paper <select data-k="paper.center" data-opts="papers"></select></label>
+      <div id="framer" class="note">
+        <p>Two side frames side by side are exactly as wide as the center frame. For the framer:</p>
+        <p id="framerNums"></p>
+      </div>
       <div class="field">
         <span class="lbl">Paper colour <output id="paperName"></output></span>
         <div class="swatches" id="paperSw"></div>

@@ -56,6 +56,7 @@ summary::-webkit-details-marker { display: none; }
 .field { display: block; margin-top: 11px; }
 .dims { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
 .dims input { width: 58px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: #f7f8f5; font-variant-numeric: tabular-nums; }
+.dims input[readonly] { background: transparent; border-style: dashed; } /* a √2 set works its widths out */
 .dims select { flex: 1; min-width: 0; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: #f7f8f5; }
 .field[hidden] { display: none; }
 .lbl { display: flex; justify-content: space-between; color: var(--ink); }

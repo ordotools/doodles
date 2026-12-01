@@ -7,7 +7,7 @@ Notes from building the border designer and painted borders (plan: `docs/superpo
 - **Divider ignores path elements.** In a one-frame center card, the "Ornament" divider reuses the innermost band. When that band is rope, plait or vine, the divider shows only the band's ground. Fix: draw the divider with the same path code on a vertical line (`pathOne` in `border.js`).
 - **Cancel after opening a set.** Opening a saved set while the designer is open leaves the designer's snapshot from the old set, so Cancel puts the old border onto the new set. Fix: close the designer, or retake the snapshot, when a set is opened or reset.
 - **Ticks in the plait.** Faint marks appear where the top strand is redrawn at each crossing. The shade and highlight strokes are offset in page space (from the mockup's `strand`), so the redrawn piece doesn't line up with the strand under it. Fix: offset shade and highlight along the strand's own normal, or clip the redraw to the crossing.
-- **Narrow, tall cards.** Ornament scales with `u = 0.5 × H`, so a 3 × 18½ in card gets a border deeper than half its width. This was true before this work. Fix: base `u` on the shorter side, or cap the inset as a fraction of the width.
+- ~~**Narrow, tall cards.**~~ Fixed by the proportions work: `u = 0.5 × min(H, 1.25 × side width)`, so narrow side cards get a narrower border.
 - **Swags at corners.** A swag ends on a stud just outside the corner, so the swags on two neighbouring sides end slightly apart. Corner pieces usually cover this, but corner "None" shows it.
 - **Saved borders aren't in the undo history.** Deleting a saved border can't be undone, and saving under an existing name overwrites it without asking.
 

@@ -20,6 +20,7 @@
 - [ ] Bundle the fonts so it works offline.
 - [ ] Border pieces that overhang into the text, with the text flowing round them.
 - [ ] An online gallery of good default borders (the ready-made list is built for this).
+- [ ] On the altar, draw the frames with the set's real mat and moulding widths.
 
 ## Done
 - [x] Painted borders, rope, plait and scrolling vine, and the border designer with saved borders.

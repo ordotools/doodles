@@ -35,7 +35,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const DEFAULTS = () => ({
   v: 1,
-  paper: { side: 'letter', center: 'tabloid', color: '#f1e7cf', height: 10, sideW: 8, centerW: 13, shape: 'square' },
+  paper: { side: 'letter', center: 'tabloid', color: '#f1e7cf', fit: 'root2', height: 10, sideW: 5.5, centerW: 16.5, mat: 2, moulding: 1, shape: 'square' },
   border: { seed: 11, richness: 0.8, palette: 'chromolith', width: 1, center: 'single', divider: 'band', origin: 'generated', name: '', spec: genBorder(11, 0.8) },
   type: { body: 'Old Standard TT', title: 'UnifrakturMaguntia', rubric: 'Zilla Slab', dcFont: 'Uncial Antiqua', dcStyle: 'illuminated', dcLines: 3, size: 12, leading: 1.28, tracking: 0, wordSpacing: 0, justify: true, hyphens: true, cross: '✠' },
   age: { wear: 0, toning: 0.2, foxing: 0 },
@@ -45,12 +45,12 @@ const DEFAULTS = () => ({
 
 // Everything loaded from storage or a file passes through here: unknown values fall back to defaults.
 const ENUMS = {
-  'paper.side': Object.keys(PAPERS), 'paper.center': Object.keys(PAPERS), 'paper.shape': SHAPES.map(x => x[0]),
+  'paper.side': Object.keys(PAPERS), 'paper.center': Object.keys(PAPERS), 'paper.shape': SHAPES.map(x => x[0]), 'paper.fit': ['root2', 'custom'],
   'border.palette': Object.keys(PALETTES), 'border.center': ['single', 'triple'], 'border.divider': ['band', 'rule', 'gap'], 'border.origin': ['generated', 'custom', 'saved', 'builtin'], 'type.body': FONTS.body, 'type.title': FONTS.title, 'type.rubric': FONTS.rubric,
   'type.dcFont': FONTS.dc, 'type.dcStyle': DC_STYLES.map(x => x[0]), 'type.cross': ['✠', '†'], frame: FRAMES.map(x => x[0]),
 };
 const RANGES = {
-  'paper.height': [3, Art.MAX_LONG], 'paper.sideW': [3, Art.MAX_LONG], 'paper.centerW': [3, Art.MAX_LONG], 'border.seed': [0, 2 ** 31], 'border.richness': [0, 1], 'border.width': [0.6, 1.5],
+  'paper.height': [3, Art.MAX_LONG], 'paper.sideW': [3, Art.MAX_LONG], 'paper.centerW': [3, Art.MAX_LONG], 'paper.mat': [0, 4], 'paper.moulding': [0.25, 3], 'border.seed': [0, 2 ** 31], 'border.richness': [0, 1], 'border.width': [0.6, 1.5],
   'type.size': [7, 16], 'type.leading': [1.05, 1.6], 'type.tracking': [-0.03, 0.08], 'type.wordSpacing': [-0.08, 0.4], 'type.dcLines': [2, 5],
   'age.wear': [0, 1], 'age.toning': [0, 1], 'age.foxing': [0, 1],
 };
@@ -66,6 +66,7 @@ function cleanBlock(b) {
 }
 function sanitize(raw) {
   const d = DEFAULTS(), s = raw && typeof raw === 'object' ? raw : {};
+  if (raw && typeof raw === 'object') d.paper.fit = 'custom'; // sets saved before the √2 set keep their exact sizes
   for (const [k, list] of Object.entries(ENUMS)) { const v = getK(s, k); if (list.includes(v)) setK(d, k, v); }
   for (const [k, [lo, hi]] of Object.entries(RANGES)) { const v = getK(s, k); if (typeof v === 'number' && isFinite(v)) setK(d, k, clamp(v, lo, hi)); }
   for (const k of ['type.justify', 'type.hyphens']) { const v = getK(s, k); if (typeof v === 'boolean') setK(d, k, v); }
@@ -85,8 +86,16 @@ function sanitize(raw) {
   return d;
 }
 // Snap sizes to 1/8 in, keep every card printable on some paper (widths give way, since the height is shared),
-// and move a card up to larger paper when it outgrows its own. Returns the card kinds whose paper changed.
+// and move a card up to larger paper when it outgrows its own. A √2 set first derives its widths from the height, mat
+// and moulding (Art.root2Set says why if the height or mat had to give way). Returns { moved: card kinds whose paper
+// changed, why }.
 function fitSize(P) {
+  let why = null;
+  if (P.fit === 'root2') {
+    const r = Art.root2Set(P.height, P.mat, P.moulding);
+    why = r.why;
+    Object.assign(P, { height: r.height, sideW: r.sideW, centerW: r.centerW, mat: r.mat, moulding: r.moulding });
+  }
   P.height = eighth(clamp(P.height, 3, Art.MAX_LONG));
   const moved = [];
   for (const k of ['side', 'center']) {
@@ -96,7 +105,7 @@ function fitSize(P) {
     const p = Art.paperFor(P[k], P[wk], P.height);
     if (p !== P[k]) { P[k] = p; moved.push(k); }
   }
-  return moved;
+  return { moved, why };
 }
 function cleanImages(raw) {
   const out = {};
@@ -725,6 +734,15 @@ function syncControls() {
   side.querySelectorAll('input[type=radio]').forEach(el => { el.checked = String(getK(state, el.name)) === el.value; });
   $('#dividerField').hidden = state.border.center !== 'single';
   $('#richField').hidden = state.border.origin !== 'generated';
+  const P = state.paper, r2 = P.fit === 'root2';
+  $('#root2Fields').hidden = $('#framer').hidden = !r2;
+  side.querySelectorAll('select[data-preset]').forEach(el => { el.hidden = r2; });
+  side.querySelectorAll('[data-k="paper.sideW"], [data-k="paper.centerW"]').forEach(el => { el.readOnly = r2; });
+  if (r2) {
+    const x = ([w, h]) => `${inch(w)} × ${inch(h)} in`, b = P.mat + P.moulding;
+    const line = (name, w) => { const f = Art.framed(w, P.height, b); return `${name}: cut ${x([w, P.height])}, mat opening ${x(f.opening)}, frame ${x(f.outside)}.`; };
+    $('#framerNums').innerHTML = line('Side cards', P.sideW) + '<br>' + line('Center card', P.centerW);
+  }
   borderOptions();
   outputs();
 }
@@ -752,11 +770,17 @@ function outputs() {
 }
 // After any size or paper change: tidy the sizes, step up the paper if a card outgrew it, and say so.
 function resized() {
-  const moved = fitSize(state.paper);
+  const { moved, why } = fitSize(state.paper), P = state.paper;
   syncControls();
-  if (moved.length) toast(moved.map(k => `${k === 'side' ? 'The side cards now print' : 'The center card now prints'} on ${PAPERS[state.paper[k]][0]} so ${k === 'side' ? 'they fit' : 'it fits'}.`).join(' '));
+  const WHY = {
+    lowered: `The cards are now ${inch(P.height)} in tall, so the center card fits on the largest paper.`,
+    raised: `The cards are now ${inch(P.height)} in tall, so the side cards are at least 3 in wide.`,
+    mat: `The mat is now ${inch(P.mat)} in and the cards are ${inch(P.height)} in tall, so the set fits on the largest paper.`,
+  };
+  const says = [why && WHY[why], ...moved.map(k => `${k === 'side' ? 'The side cards now print' : 'The center card now prints'} on ${PAPERS[P[k]][0]} so ${k === 'side' ? 'they fit' : 'it fits'}.`)].filter(Boolean);
+  if (says.length) toast(says.join(' '));
 }
-const SIZE_KEYS = ['paper.height', 'paper.sideW', 'paper.centerW', 'paper.side', 'paper.center'];
+const SIZE_KEYS = ['paper.height', 'paper.sideW', 'paper.centerW', 'paper.side', 'paper.center', 'paper.fit', 'paper.mat', 'paper.moulding'];
 function onControl(e) {
   const el = e.target, k = el.dataset.k || el.name, kind = el.dataset.preset;
   if (kind) {

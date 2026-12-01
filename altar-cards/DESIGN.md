@@ -6,12 +6,14 @@ Read this before changing how the app or the cards look. It records the decision
 
 The user can change a lot, but can't make a set that looks bad or prints out of proportion. Each new control is a slider or a short list of good choices, never a free-form value. The app holds the limits.
 
-The one exception is card size. Cards get framed after printing, so the user types the exact cut size, or picks a common frame size from a menu, and the app chooses the paper.
+The one exception is card size. Cards get framed after printing, so the user gives a card height, mat and moulding width for a matched √2 set, or types each exact cut size (or picks a common frame size from a menu), and the app chooses the paper.
 
 ## The cards (what gets printed)
 
 ### Size and paper
-- The user sets exact cut sizes in 1/8 in steps: one **height** shared by all three cards, plus a side-card width and a center-card width. The default is 8 × 10 (side) and 13 × 10 (center), both common frame sizes.
+- **Matched set (√2)**, the default (`paper.fit = 'root2'`): the user gives the card height, the mat width and the moulding width, and `Art.root2Set` works out both card widths. Each framed and matted side card is √2 tall to 1 wide, and the center one √2 wide to 1 tall, so two side frames side by side exactly cover the center frame. The mat covers the card's outer 1/4 in and is the same width all round. The center width comes from the snapped side width, so the cover is exact and only the √2 is off by rounding. When the set won't fit Super B, the height gives way (or rises, to keep side cards at least 3 in wide); if no height works, the mat gives way. The app says so in a toast. The default is 10 in tall with a 2 in mat and 1 in moulding: 5½ × 10 side cards on Letter and a 16½ × 10 center card on Tabloid.
+- The sidebar shows the **framer's numbers** for a √2 set: each card's cut size, the mat opening and the frame's outside size.
+- **Custom sizes** (`'custom'`): the user sets exact cut sizes in 1/8 in steps: one **height** shared by all three cards, plus a side-card width and a center-card width, or picks a common frame size from the menu. Sets saved before the √2 set open in custom mode with their exact sizes. Switching between the modes never makes sizes jump: custom keeps the derived widths, and √2 keeps the height.
 - Each card prints portrait or landscape to match its own shape, with at least 1/4 in of paper round it. If a card outgrows its paper, `paperFor` moves it to the smallest paper that fits, from the same family (US or A) when possible, and the app says so. It never moves to a smaller paper by itself. Sizes are capped at what Super B holds; widths give way first, since the height is shared.
 - The outer **1/4 in of every card stays blank** (`EDGE`), because a frame's lip or a mat covers it. The whole design is laid out in that inner face. A faint cut line backs up the crop marks, since a 1/4 in margin is too narrow for full marks.
 - The center card has columns in the ratio **1 : 1.15 : 1** (≈ 2/√3, `MID_COL`) with two gutters of s5 (0.068u) across its face, in both modes.
