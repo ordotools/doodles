@@ -150,4 +150,27 @@ assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(wide))), wide);
 // shape count is what makes a border slow to draw: the vine's curls are one outline each, not a stroke per segment
 const vine = B.borderSVG(B.cleanSpec({ ...on, corner: 'none', bands: [{ ...ds.bands[0], el: 'scroll', w: 0.05 }] }), pal, 'square', 1200, 912, 480).svg;
 assert.ok((vine.match(/<(path|circle|rect|ellipse)\b/g) || []).length < 6000, 'vine stays under 6000 shapes');
+// √2 set: two side frames exactly cover the center frame, and each frame is a √2 rectangle to within rounding
+const r2 = (H, mat, mo) => A.root2Set(H, mat, mo);
+for (const [H, mat, mo, ws, wc, sf, cf, fh] of [[10, 2, 1, 5.5, 16.5, 11, 22, 15.5], [10, 1.5, 0.75, 5.875, 15.75, 9.875, 19.75, 14], [8, 2, 1, 4, 13.5, 9.5, 19, 13.5]]) {
+  const s = r2(H, mat, mo), b = mat + mo, fs = A.framed(s.sideW, H, b).outside, fc = A.framed(s.centerW, H, b).outside;
+  assert.deepStrictEqual([s.height, s.sideW, s.centerW, s.why], [H, ws, wc, null]);
+  assert.deepStrictEqual([fs, fc], [[sf, fh], [cf, fh]]);
+  assert.strictEqual(fc[0], 2 * fs[0]);
+  assert.ok(Math.abs(fs[1] / fs[0] / Math.SQRT2 - 1) < 0.006);
+}
+assert.deepStrictEqual(A.framed(5.5, 10, 3).opening, [5, 9.5]);
+assert.strictEqual(A.paperFor('tabloid', 16.5, 10), 'tabloid');                    // the default center card fits Tabloid
+const tall = r2(12, 2, 1);                                                          // center would be 19¼ in
+assert.deepStrictEqual([tall.height, tall.sideW, tall.centerW, tall.why], [11.5, 6.5, 18.5, 'lowered']);
+assert.strictEqual(r2(15, 0, 0.25).why, 'lowered');                                 // never above Super B's short side
+assert.ok(r2(15, 0, 0.25).height <= A.MAX_SHORT);
+const low = r2(3, 2, 1);
+assert.ok(low.sideW >= 3 && low.why === 'raised');
+const fat = r2(10, 4, 3);                                                           // no height fits a 7 in border
+assert.ok(fat.why === 'mat' && fat.mat < 4 && fat.sideW >= 3 && fat.centerW <= A.MAX_LONG);
+assert.deepStrictEqual(r2(10.03, 2.06, 0.9), r2(10, 2, 0.875));                     // inputs snap to ⅛ in
+// the card unit: unchanged for 8 × 10, narrower for a narrow side card
+assert.strictEqual(A.unit(10, 8), 5);
+assert.strictEqual(A.unit(10, 5.5), 3.4375);
 console.log('ok');

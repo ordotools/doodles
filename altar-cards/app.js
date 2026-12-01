@@ -7,7 +7,7 @@ const KEY = 'cartagloria.v1', IMGKEY = 'cartagloria.images.v1';
 const f2 = n => +n.toFixed(2);
 const EIGHTHS = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
 const inch = v => Math.floor(v) + EIGHTHS[Math.round(v % 1 * 8) % 8]; // sizes are whole eighths
-const EDGE = 0.25; // blank paper inside the cut, hidden under the frame's lip or the mat
+const EDGE = Art.EDGE;
 
 // Common frame sizes [w, h, frame that takes it with a mat]; picking one sets the card width and the shared height.
 const FRAME_SIZES = {

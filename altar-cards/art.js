@@ -211,6 +211,32 @@
   // Largest card any paper takes; sizes snap to 1/8 in.
   const MAX_LONG = PAPERS.superb[2] - 2 * MARGIN, MAX_SHORT = PAPERS.superb[1] - 2 * MARGIN;
   const eighth = v => Math.round(v * 8) / 8;
+  const EDGE = 0.25; // blank paper inside the cut, hidden under the frame's lip or the mat
+  const within = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  // A √2 set: each side frame is √2 tall to 1 wide, and two side frames exactly cover the center frame (√2 wide to 1 tall).
+  // border = mat + moulding, the same all round; the mat covers the card's EDGE. The center width comes from the snapped
+  // side width, so the cover is exact and only the √2 is off by rounding. When the set won't print, the height gives way,
+  // and if no height works the mat does. why: null, 'lowered', 'raised' or 'mat'.
+  function root2Set(height, mat, moulding) {
+    mat = eighth(within(mat, 0, 4)); moulding = eighth(within(moulding, 0.25, 3));
+    const want = eighth(Math.max(3, height));
+    let why = want > MAX_SHORT ? 'lowered' : null, matCut = false;
+    for (;;) {
+      const b = mat + moulding;
+      const size = H => { const ws = eighth((H - 2 * EDGE + 2 * b) / Math.SQRT2 - 2 * b + 2 * EDGE); return [ws, 2 * ws + 2 * b - 2 * EDGE]; };
+      let H = Math.min(want, MAX_SHORT), [ws, wc] = size(H);
+      while (wc > MAX_LONG && H > 3) { H -= 0.125; [ws, wc] = size(H); why = 'lowered'; }
+      while (ws < 3 && H < MAX_SHORT) { H += 0.125; [ws, wc] = size(H); why = 'raised'; }
+      if ((ws >= 3 && wc <= MAX_LONG) || mat === 0) return { height: H, sideW: ws, centerW: wc, mat, moulding, why: matCut ? 'mat' : why };
+      mat -= 0.125; matCut = true;
+    }
+  }
+  // What the framer needs for a card w × h: the mat opening and the frame's outside size.
+  const framed = (w, h, border) => ({ opening: [w - 2 * EDGE, h - 2 * EDGE], outside: [w - 2 * EDGE + 2 * border, h - 2 * EDGE + 2 * border] });
+  // The unit ornament and spacing scale with, shared by all three cards. Narrow side cards bring it down so their
+  // border doesn't eat the text column; U_SIDE is the knob for how far.
+  const U_SIDE = 1.25;
+  const unit = (height, sideW) => 0.5 * Math.min(height, U_SIDE * sideW);
   // Center card columns, 1 : 1.15 : 1 across width W with two gutters: [{ x, w }]
   function columns(W, gut) {
     const c = (W - 2 * gut) / 3.15;
@@ -218,7 +244,7 @@
     return [1, 1.15, 1].map(k => { const p = { x, w: c * k }; x += p.w + gut; return p; });
   }
 
-  const API = { PALETTES, PAPERS, MAX_LONG, MAX_SHORT, f, rng, hash, topY, outlinePts, pathD, lineD, walker, along, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns };
+  const API = { PALETTES, PAPERS, MAX_LONG, MAX_SHORT, f, rng, hash, topY, outlinePts, pathD, lineD, walker, along, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns, EDGE, root2Set, framed, unit };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Art = API;
 })(this);
