@@ -577,12 +577,20 @@
     const x = len / tile, n = Math.max(1, Math.round(x));
     return !odd || n % 2 ? n : x >= n ? n + 1 : n - 1;
   }
+  // Links inside one tile of length L, shape at the centre: a centre line; diagonals, two V's out to 0.38w either side, so
+  // neighbouring tiles make a lattice round each shape; or a zigzag, one V per tile on alternate sides. Every link starts
+  // and ends on the centreline at the tile's ends, so tiles join, and none reaches past them into a corner's square.
+  function linkPath(links, L, w, i) {
+    const h = f(L / 2), e = f(0.38 * w), v = y => `M-${h},0L0,${y}L${h},0`;
+    return links === 'line' ? `M-${h},0L${h},0` : links === 'diagonal' ? v('-' + e) + v(e) : links === 'zigzag' ? v(i % 2 ? e : '-' + e) : '';
+  }
   // Looks like a MOTIFS entry (tile in units of w, draw). Radius R = size x 0.45w; a diamond stands tall across the band.
   // The first shape is drawn in fg with fg2 inside, the second the other way round. odd: runs start and end on the first.
   function shapeBand(b) {
     const list = [b.shape, b.shape2].filter(Boolean), K = 0.45, memo = new Map(); // every tile of a shape draws the same
     return {
       tile: 2 * K * Math.max(...list.map(s => s.size)) * (2.2 - 1.05 * b.density), odd: list.length > 1,
+      ...(b.links !== 'none' ? { under: (L, w, c, i, Q) => Q.strand(linkPath(b.links, L, w, i), c.link, 0.05 * w) } : {}),
       draw: (L, w, c, i, Q, a = 0) => {
         const j = i % list.length, s = list[j], R = s.size * K * w, colors = j ? { ...c, fg: c.fg2, fg2: c.fg } : c;
         const key = [j, w, c.fg, c.fg2].join();
@@ -857,7 +865,7 @@
     };
   }
 
-  const API = { shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

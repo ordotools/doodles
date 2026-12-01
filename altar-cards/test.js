@@ -475,4 +475,16 @@ assert.strictEqual(tilesIn([[], allCut, allCut, allCut]) % 2, 1, 'one run: odd')
 assert.strictEqual(tilesIn([[[300, 340]], allCut, allCut, allCut]) % 2, 0, 'two odd runs either side of a cut');
 assert.ok(B.dividerSVG(shp(), pal, 'band', 300).draw(0, 0, 400).length > B.dividerSVG(shp({ el: 'plain' }), pal, 'band', 300).draw(0, 0, 400).length, 'divider draws shapes');
 assert.ok(B.busyness(B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'shapes', w: 0.03, shape: { kind: 'star8', size: 1, level: 2, turn: 'text' } })) })).some(t => /detailed/.test(t)));
+// links stay inside their tile and near the band's edges, and join tile to tile on the centreline
+const xyOf = d => (d.match(/-?\d*\.?\d+/g) || []).map(Number);
+for (const k of ['line', 'diagonal', 'zigzag']) for (const i of [0, 1]) {
+  const n = xyOf(B.linkPath(k, 40, 20, i));
+  for (let j = 0; j < n.length; j += 2) assert.ok(Math.abs(n[j]) <= 20 + 1e-9 && Math.abs(n[j + 1]) <= 0.38 * 20 + 1e-9, k + ' inside its tile');
+  assert.ok(n[1] === 0 && n[n.length - 1] === 0, k + ' starts and ends on the centreline');
+}
+assert.strictEqual(B.linkPath('none', 40, 20, 0), '');
+assert.notStrictEqual(B.linkPath('zigzag', 40, 20, 0), B.linkPath('zigzag', 40, 20, 1), 'zigzag alternates');
+const lk = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', w: 0.05, links: 'diagonal' }] });
+const svgL = B.borderSVG(lk, pal, 'square', 700, 900, 300).svg, svgN = B.borderSVG({ ...lk, bands: [{ ...lk.bands[0], links: 'none' }] }, pal, 'square', 700, 900, 300).svg;
+assert.ok(svgL.includes(`stroke="${B.col(pal, 5)}"`) && svgL.length > svgN.length, 'links drawn in gold');
 console.log('ok');
