@@ -568,6 +568,33 @@
     scallop: { tile: 0.9, draw: (L, w, c, i, Q) => Q.paint(a => `<path d="M${f(-L / 2)},${f(w * .32)}A${f(L / 2)},${f(w * .62)} 0 0 1 ${f(L / 2)},${f(w * .32)}Z" ${a}/>`, c.fg) + Q.paint(a => `<circle cy="${f(w * .12)}" r="${f(w * .08)}" ${a}/>`, c.fg2 === c.fg ? '#fff' : c.fg2, shine) },
   };
 
+  // ---------- Shapes bands: library shapes along the band, one per tile, alternating with an optional second ----------
+  // Extra turn inside a tile (local -y outward): base to the text, base outward, upright on the page (undo the side's
+  // angle a), or every other occurrence k of the shape turned.
+  const shapeTurn = (turn, a, k) => (turn === 'out' ? 180 : turn === 'upright' ? -a : turn === 'alt' && k % 2 ? 180 : 0);
+  // How many tiles fit a run: the nearest count, made odd when asked by stepping to the nearer odd neighbour.
+  function fitCount(len, tile, odd) {
+    const x = len / tile, n = Math.max(1, Math.round(x));
+    return !odd || n % 2 ? n : x >= n ? n + 1 : n - 1;
+  }
+  // Looks like a MOTIFS entry (tile in units of w, draw). Radius R = size x 0.45w; a diamond stands tall across the band.
+  // The first shape is drawn in fg with fg2 inside, the second the other way round. odd: runs start and end on the first.
+  function shapeBand(b) {
+    const list = [b.shape, b.shape2].filter(Boolean), K = 0.45, memo = new Map(); // every tile of a shape draws the same
+    return {
+      tile: 2 * K * Math.max(...list.map(s => s.size)) * (2.2 - 1.05 * b.density), odd: list.length > 1,
+      draw: (L, w, c, i, Q, a = 0) => {
+        const j = i % list.length, s = list[j], R = s.size * K * w, colors = j ? { ...c, fg: c.fg2, fg2: c.fg } : c;
+        const key = [j, w, c.fg, c.fg2].join();
+        if (!memo.has(key)) memo.set(key, s.kind === 'diamond' ? shapeSVG('diamond', 0.6 * R, { level: s.level, aspect: 1 / 0.6 }, colors, Q) : shapeSVG(s.kind, R, { level: s.level }, colors, Q));
+        const g = memo.get(key);
+        const t = SHAPES[s.kind].turns ? shapeTurn(s.turn, a, list.length > 1 ? Math.floor(i / 2) : i) : 0; // only shapes with a top and bottom turn
+        return t ? `<g transform="rotate(${f(t)})">${g}</g>` : g;
+      },
+    };
+  }
+  const tileOf = b => (b.el === 'shapes' ? shapeBand(b) : MOTIFS[b.el] || MOTIFS.plain);
+
   // ---------- Border generator ----------
   // Colour roles by lightness: a motif stands out from its ground (1.5:1), neighbouring grounds don't merge (1.3:1).
   const MOTIF_MIN = 1.5, GROUND_MIN = 1.3;
@@ -638,11 +665,13 @@
 
   // ---------- Busyness: quiet notes that name what to change ----------
   const DETAILED = ['rope', 'plait', 'scroll', 'vine', 'meander', 'twist', 'laurel', 'rosette', 'florets'];
+  // a shapes band is detailed once it has links or an inner layer
+  const detailedShapes = b => b.el === 'shapes' && (b.links !== 'none' || [b.shape, b.shape2].some(x => x && x.level >= 2));
   function busyness(spec, width = 1) {
     const out = [], fx = spec.fx;
     if (spec.bands.reduce((a, b) => a + b.w, 0) * width > 0.16) out.push('The border takes a lot of the card, so the text will be small. Narrow a band or remove one.');
     let run = 0, most = 0;
-    for (const b of spec.bands) { run = DETAILED.includes(b.el) ? run + 1 : 0; most = Math.max(most, run); }
+    for (const b of spec.bands) { run = DETAILED.includes(b.el) || detailedShapes(b) ? run + 1 : 0; most = Math.max(most, run); }
     if (most >= 3) out.push('Several detailed bands sit together. Make one of them plain or dots.');
     if (fx.shade + fx.shadow + fx.wobble + fx.grain > 3.2) out.push('The effects are strong enough to look like a filter. Ease one of them off.');
     return [...out, ...reachNotes(spec, width)];
@@ -687,10 +716,14 @@
 
   // blocks: true for all four corners, or [bottom-left, top-left, top-right, bottom-right].
   // cuts: per side, [s0, s1] gaps round pieces; each run between them holds a whole number of tiles.
-  function motifRing(shape, W, H, c, w, motif, colors, blocks, Q, density = 0.5, cuts = [[], [], [], []]) {
+  function motifRing(shape, W, H, c, w, b, colors, blocks, Q, cuts = [[], [], [], []]) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1];
-    const M = MOTIFS[motif] || MOTIFS.plain, tile = M.tile * w * (motif === 'dots' || motif === 'beads' ? 1.6 - 1.2 * density : 1); // density spaces dots and beads
-    const tiles = (pts, p0, p1) => along(pts, tile, p0, (L, i) => M.draw(L, w, colors, i, Q), p1);
+    const M = tileOf(b), tile = M.tile * w * (b.el === 'dots' || b.el === 'beads' ? 1.6 - 1.2 * b.density : 1); // density spaces dots and beads
+    // links (under) go down first in their own pass, so no shape is ever crossed by its neighbour's links
+    const tiles = (pts, p0, p1) => {
+      const len = walker(pts).len - p0 - p1, t = M.odd && len >= tile * 0.5 ? len / fitCount(len, tile, true) : tile;
+      return (M.under ? along(pts, t, p0, (L, i) => M.under(L, w, colors, i, Q), p1) : '') + along(pts, t, p0, (L, i, a) => M.draw(L, w, colors, i, Q, a), p1);
+    };
     let o = segs.map((seg, k) => {
       if (!cuts[k].length) return tiles(seg, w / 2, w / 2);
       const len = walker(seg).len;
@@ -704,7 +737,7 @@
     return o;
   }
 
-  const colorsOf = (pal, b) => ({ bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2), ink: pal.ink, gold: pal.gold });
+  const colorsOf = (pal, b) => ({ bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2), link: col(pal, b.link ?? 5), ink: pal.ink, gold: pal.gold });
   // A band's ground: flat colour, a pattern over it, and gilt when the ground is gold (slot 5). top/bot: its edge lines.
   function groundSVG(b, pal, area, top, bot, idp, u, use) {
     if (b.bg < 0) return '';
@@ -743,7 +776,7 @@
       const c = colorsOf(pal, b);
       if (b.el === 'rope') use.rope = true;
       const path = PATH_ELEMENTS.includes(b.el), cuts = cutsFor(d, w, path);
-      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts) : ''}${motifRing(shape, W, H, d + w / 2, w, b.el, c, blocks, Q, b.density, cuts)}</g>`;
+      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts)}</g>`;
       rules.push(d);
       d += w;
     }
@@ -811,19 +844,20 @@
     if (kind === 'rule') { const w = SCALE.rule * u; return { w, draw: (x, y, h) => line(x + w * 0.35, y, h) + line(x + w * 0.65, y, h) }; }
     const b = spec.bands[spec.bands.length - 1], w = Math.min(Math.max(b.w, SCALE.divider[0]), SCALE.divider[1]) * u * width;
     const fx = { ...spec.fx, wobble: 0, grain: 0 }, idp = 'd' + Art.hash(JSON.stringify([spec, pal, u, width])), Q = painter({ fx, u, ink: pal.ink, idp });
-    const c = colorsOf(pal, b), M = MOTIFS[b.el] || MOTIFS.plain, use = {};
+    const c = colorsOf(pal, b), M = tileOf(b), use = {};
     return {
       w, draw: (x, y, h) => {
         const area = `M${f(x)},${f(y)}h${f(w)}v${f(h)}h${f(-w)}Z`, e = 0.0012 * u;
         const g = groundSVG(b, pal, area, `M${f(x + e)},${f(y)}v${f(h)}`, `M${f(x + w - e)},${f(y)}v${f(h)}`, idp, u, use);
-        const o = along([[x + w / 2, y], [x + w / 2, y + h]], M.tile * w, w / 2, (L, i) => M.draw(L, w, c, i, Q));
+        const mid = [[x + w / 2, y], [x + w / 2, y + h]];
+        const o = (M.under ? along(mid, M.tile * w, w / 2, (L, i) => M.under(L, w, c, i, Q)) : '') + along(mid, M.tile * w, w / 2, (L, i, a) => M.draw(L, w, c, i, Q, a));
         const defs = fxDefs(fx, u, idp, use);
         return (defs ? `<defs>${defs}</defs>` : '') + g + `<g${fx.shadow > 0 ? ` filter="url(#${idp}-ds)"` : ''}>${o}</g>` + line(x, y, h) + line(x + w, y, h);
       },
     };
   }
 
-  const API = { LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

@@ -192,6 +192,7 @@
     };
   }
   // Repeat a tile along a polyline, stretched so a whole number fits. Local -y points outward. pad2: padding at the end.
+  // draw(length, index, tangent angle in degrees)
   function along(pts, tile, pad, draw, pad2 = pad) {
     const wk = walker(pts), s0 = pad, s1 = wk.len - pad2;
     if (s1 - s0 < tile * 0.5) return '';
@@ -199,7 +200,7 @@
     let o = '';
     for (let i = 0; i < n; i++) {
       const [x, y, a] = wk.at(s0 + step * (i + 0.5));
-      o += `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(a)})">${draw(step, i)}</g>`;
+      o += `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(a)})">${draw(step, i, a)}</g>`;
     }
     return o;
   }

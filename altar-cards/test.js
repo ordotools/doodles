@@ -142,7 +142,8 @@ const lp = A.PALETTES.letterpress; assert.ok([0, 1, 2, 3, 4, 5].includes(B.compl
 assert.notStrictEqual(B.complement(A.PALETTES.chromolith, 0), 0);
 assert.deepStrictEqual(B.cleanLibrary([{ id: 'x', name: '  ', spec: null }, 'junk']), [{ id: 'x', name: 'Untitled border', spec: ds }]);
 // speed: heaviest border on the largest center card
-const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: ['rope', 'plait', 'scroll'].map(el => ({ ...ds.bands[0], el, w: 0.05, curve: 'wave' })) });
+const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: [...['rope', 'plait', 'scroll'].map(el => ({ ...ds.bands[0], el, w: 0.05, curve: 'wave' })),
+  { ...ds.bands[0], el: 'shapes', w: 0.012, shape: { kind: 'star8', size: 1, level: 3, turn: 'upright' }, shape2: { kind: 'fleur', size: 1, level: 3, turn: 'alt' }, links: 'diagonal', density: 1 }] });
 const t0 = Date.now(); B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5); assert.ok(Date.now() - t0 < 150, 'borderSVG under 150 ms');
 const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg.match(/stroke="#2a2521"/g) || []).length; // capitals are painted too
 assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
@@ -458,4 +459,20 @@ const sp2 = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', shape: 
 assert.deepStrictEqual(B.cleanSpec(sp2), sp2);
 assert.deepStrictEqual(sp2.bands[0].shape2, { kind: 'cross', size: 0.4, level: 1, turn: 'upright' });
 assert.strictEqual(B.cleanSpec({ ...ds, frieze: { el: 'shapes', bg: 3, fg: 1, fg2: 2 } }).frieze.el, 'rosette', 'no shapes frieze');
+// shapes bands draw: direction, odd runs, divider, speed
+assert.deepStrictEqual(['text', 'out', 'upright'].map(t => B.shapeTurn(t, -90, 0)), [0, 180, 90]);
+assert.deepStrictEqual([0, 1, 2, 3].map(k => B.shapeTurn('alt', 0, k)), [0, 180, 0, 180]);
+for (const len of [100, 130, 190, 260, 333]) { const n = B.fitCount(len, 30, true); assert.ok(n % 2 === 1 && Math.abs(len / 30 - n) <= 1, 'odd and nearest'); }
+assert.strictEqual(B.fitCount(120, 30, false), 4);
+assert.strictEqual(B.fitCount(5, 30, true), 1);
+const shp = (o = {}) => B.cleanSpec({ ...ds, corner: 'block', bands: [{ ...ds.bands[0], el: 'shapes', w: 0.05, ...o }] });
+const pairs = shp({ shape2: { kind: 'circle', size: 0.4, level: 1, turn: 'text' } });
+assert.ok(B.borderSVG(pairs, pal, 'square', 700, 900, 300).svg.length > B.borderSVG(shp({ el: 'plain' }), pal, 'square', 700, 900, 300).svg.length, 'shapes draw');
+// with two shapes every run is odd, also either side of a cut: a stub painter counts tiles (level 1 = two paints per shape)
+const Qs = { paint: () => '<s/>', strand: () => '' }, allCut = [[-1, 1e4]];
+const tilesIn = cuts => (B.motifRing('square', 700, 900, 20, 16, pairs.bands[0], { fg: 'a', fg2: 'b', link: 'c' }, false, Qs, cuts).match(/<s\/>/g) || []).length / 2;
+assert.strictEqual(tilesIn([[], allCut, allCut, allCut]) % 2, 1, 'one run: odd');
+assert.strictEqual(tilesIn([[[300, 340]], allCut, allCut, allCut]) % 2, 0, 'two odd runs either side of a cut');
+assert.ok(B.dividerSVG(shp(), pal, 'band', 300).draw(0, 0, 400).length > B.dividerSVG(shp({ el: 'plain' }), pal, 'band', 300).draw(0, 0, 400).length, 'divider draws shapes');
+assert.ok(B.busyness(B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'shapes', w: 0.03, shape: { kind: 'star8', size: 1, level: 2, turn: 'text' } })) })).some(t => /detailed/.test(t)));
 console.log('ok');
