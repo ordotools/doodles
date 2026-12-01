@@ -4,7 +4,7 @@
   const Art = root.Art || require('./art.js');
   const { f, rng, topY, outlinePts, pathD, along, walker } = Art;
   // Colour slots: 0-4 palette colours, 5 gold, 9 paper, -1 none.
-  const col = (pal, i) => (i < 0 ? 'none' : i === 9 ? '#fff' : i === 5 ? pal.gold : pal.colors[i]);
+  const col = (pal, i) => (i < 0 ? 'none' : i === 9 ? '#ffffff' : i === 5 ? pal.gold : pal.colors[i]);
 
   // ---------- The spec: a border is plain JSON, and everything loaded passes through cleanSpec ----------
   const ELEMENTS = ['plain', 'dots', 'beads', 'florets', 'rosette', 'meander', 'chevron', 'twist', 'vine', 'laurel', 'checker', 'scallop', 'rope', 'plait', 'scroll'];
@@ -395,10 +395,12 @@
     let prev = -1;
     for (const b of bands) {
       const path = PATH_ELEMENTS.includes(b.motif);
-      b.bg = gilt && b === bands[0] ? 5 : rc() < 0.72 || b.motif === 'plain' ? groundAfter(prev, sl => !path || ct(sl, 5) >= MOTIF_MIN) : -1;
+      // a band with no ground shows paper (slot 9), so it may only go bare beside a ground that stands apart from paper
+      const bare = !(rc() < 0.72 || b.motif === 'plain') && (prev < 0 || ct(prev, 9) >= GROUND_MIN);
+      b.bg = gilt && b === bands[0] ? 5 : bare ? -1 : groundAfter(prev, sl => !path || ct(sl, 5) >= MOTIF_MIN);
       b.fg = mainOn(b.bg >= 0 ? b.bg : 9);
       b.fg2 = rpick(GROUNDS5.filter(sl => sl !== b.fg && sl !== b.bg));
-      prev = b.bg;
+      prev = b.bg >= 0 ? b.bg : 9;
     }
     const rs = rng(seed ^ 0x5eed);
     const capitals = richness > 0.35 && r() < 0.8;

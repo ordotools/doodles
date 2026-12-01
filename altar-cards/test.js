@@ -252,8 +252,8 @@ const roleCheck = (pal, seeds, why) => {
     const sp = B.genBorder(seed, 0.8, pal), g = b => B.col(pal, b.bg);
     sp.bands.forEach((b, i) => {
       if (b.bg >= 0) assert.ok(A.contrast(g(b), B.col(pal, b.fg)) >= 1.5, `${why} seed ${seed} band ${i}: motif on ground`);
-      const n = sp.bands[i + 1];
-      if (n && b.bg >= 0 && n.bg >= 0) assert.ok(A.contrast(g(b), g(n)) >= 1.3, `${why} seed ${seed} bands ${i},${i + 1}: grounds apart`);
+      const n = sp.bands[i + 1], gp = x => (x.bg >= 0 ? g(x) : B.col(pal, 9)); // no ground: paper shows through
+      if (n && (b.bg >= 0 || n.bg >= 0)) assert.ok(A.contrast(gp(b), gp(n)) >= 1.3, `${why} seed ${seed} bands ${i},${i + 1}: grounds apart`);
     });
     const z = sp.frieze;
     if (z && z.bg >= 0) assert.ok(A.contrast(B.col(pal, z.bg), B.col(pal, z.fg)) >= 1.5, `${why} seed ${seed}: frieze`);
