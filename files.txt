@@ -1,0 +1,41 @@
+# destination	source under ~/github	watch	skip
+# Sites
+ordo-calendar/	ordotools_frontend	-	*.md LICENSE
+ledgerline/index.html	Ledgerline/app/index.html	Ledgerline/app/src	-
+# Rubrics for the MC
+files/rubrics-holy-week-solemn.pdf	rubrics/holyweek-solemn/main.pdf	-	-
+files/rubrics-holy-week-sung.pdf	rubrics/holyweek-cantata/main.pdf	-	-
+files/rubrics-holy-week-pontifical.pdf	rubrics/holyweek-pontifical/main.pdf	-	-
+files/rubrics-easter-epistle-gospel.pdf	rubrics/holyweek-solemn/epistleandgospeleaster.pdf	-	-
+files/rubrics-triduum-choir.pdf	rubrics/triduum_choir-rubrics/main.pdf	-	-
+files/rubrics-triduum-choir-booklet.pdf	rubrics/triduum_choir-rubrics/main - Booklet.pdf	-	-
+files/rubrics-solemn-mass.pdf	rubrics/solemn_mass/main.pdf	-	-
+files/rubrics-pontifical-mass-no-ap.pdf	rubrics/pont_mass_no_ap/main.pdf	-	-
+files/rubrics-corpus-christi-pontifical.pdf	rubrics/corpus_christi-pontifical-solemn/main.pdf	-	-
+files/rubrics-consecration-church.pdf	rubrics/consecration_church/main.pdf	-	-
+files/rubrics-portable-altar.pdf	rubrics/altar_portable/main.pdf	-	-
+files/rubrics-ordination-priests.pdf	rubrics/ordination_priests/main.pdf	-	-
+files/rubrics-pentecost-vigil-cantata.pdf	rubrics/pentecost_vigil-cantata/main.pdf	-	-
+files/rubrics-ap-first-mass.pdf	rubrics/special/ap_first_mass/main.pdf	-	-
+files/servers-card.pdf	rubrics/_general/card/school/usa/v1.2.1.pdf	-	-
+# Tenebrae and Holy Week chant
+files/tenebrae-maundy-thursday.pdf	liturgicalbooks/tenebrae/maundyThursday.pdf	-	-
+files/tenebrae-good-friday.pdf	liturgicalbooks/tenebrae/goodFriday.pdf	-	-
+files/tenebrae-holy-saturday.pdf	liturgicalbooks/tenebrae/HolySaturday.pdf	-	-
+files/tenebrae-lessons.pdf	liturgicalbooks/tenebrae_lessons/main.pdf	-	-
+files/triduum-vespers.pdf	chant/triduum_vespers/main.pdf	-	-
+files/triduum-vespers-booklet.pdf	chant/triduum_vespers/main - Booklet.pdf	-	-
+files/mass-xi.pdf	chant/masses/mass_11/main.pdf	-	-
+# Chant books
+files/roman-martyrology.pdf	liturgicalbooks/martyrology/martyrology.pdf	-	-
+files/passion-st-luke-synagogue.pdf	liturgicalbooks/passions/luke/synagogue.pdf	-	-
+# Church booklets
+files/coronation-people-booklet.pdf	church-booklets/coronation/PEOPLE - Booklet.pdf	-	-
+files/coronation-priest.pdf	church-booklets/coronation/PRIEST.pdf	-	-
+files/first-friday.pdf	church-booklets/first-friday/main.pdf	-	-
+files/first-friday-music.pdf	church-booklets/first-friday/music.pdf	-	-
+# Apps (GitHub release "files")
+release:Engraving-cleaner-mac.dmg	scan-image-straightener/dist/Engraving-cleaner-*.dmg	scan-image-straightener/src	-
+release:Ledgerline-mac.zip	Ledgerline/app/dist/Ledgerline-*-mac.zip	Ledgerline/app/src	-
+release:Ledgerline-windows.zip	Ledgerline/app/dist/Ledgerline-*-windows-x64.zip	Ledgerline/app/src	-
+release:Ledgerline-linux.tar.gz	Ledgerline/app/dist/Ledgerline-*-linux-x64.tar.gz	Ledgerline/app/src	-

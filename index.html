@@ -40,7 +40,12 @@
   .btn { font-size: .85rem; font-weight: 600; color: var(--accent);
          border: 1px solid currentColor; border-radius: 6px; padding: .2rem .65rem;
          white-space: nowrap; }
-  .empty { color: var(--mute); font-size: .9rem; padding: .9rem 1rem; }
+  li.multi { display: flex; align-items: center; gap: 1rem; padding: .9rem 1rem; flex-wrap: wrap; }
+  .btns { display: flex; gap: .4rem; flex-wrap: wrap; }
+  a.btn { text-decoration: none; }
+  a.btn:hover { background: var(--hover); }
+  a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note { color: var(--mute); font-size: .85rem; margin: .6rem 0 0; }
   footer { color: var(--mute); font-size: .85rem; margin-top: 3rem; }
   footer a { color: inherit; }
 </style>
@@ -58,17 +63,138 @@
       <span class="text"><span class="name">Cartagloria</span>
       <span class="desc">Design and print altar cards.</span></span>
       <span class="go" aria-hidden="true">→</span></a></li>
+    <li><a href="ordo-calendar/">
+      <span class="text"><span class="name">Ordotools Calendar</span>
+      <span class="desc">The traditional calendar, day by day.</span></span>
+      <span class="go" aria-hidden="true">→</span></a></li>
+    <li><a href="ledgerline/">
+      <span class="text"><span class="name">Ledgerline</span>
+      <span class="desc">Double-entry accounts in the browser.</span></span>
+      <span class="go" aria-hidden="true">→</span></a></li>
+    <li><a href="https://latinmassmap.com">
+      <span class="text"><span class="name">Traditional Mass Centers</span>
+      <span class="desc">A map of traditional Mass centers.</span></span>
+      <span class="go" aria-hidden="true">→</span></a></li>
+    <li><a href="https://lineage.ordotools.org">
+      <span class="text"><span class="name">Ecclesiastical Lineage</span>
+      <span class="desc">The lineage of traditional clergy.</span></span>
+      <span class="go" aria-hidden="true">→</span></a></li>
   </ul>
 
-  <h2>Downloads</h2>
-  <!-- Host files as GitHub release assets, then add a row:
-  <li><a href="https://github.com/ordotools/doodles/releases/latest/download/thing.zip" download>
-    <span class="text"><span class="name">Thing</span>
-    <span class="desc">What it is · macOS · 2 MB</span></span>
-    <span class="btn">Download</span></a></li>
-  -->
+  <h2>Apps</h2>
   <ul>
-    <li class="empty">Nothing here yet.</li>
+    <li class="multi"><span class="text"><span class="name">Engraving cleaner</span>
+      <span class="desc">Clean up photos of engravings. macOS.</span></span>
+      <span class="btns"><a class="btn" href="https://github.com/ordotools/doodles/releases/download/files/Engraving-cleaner-mac.dmg" download>Mac</a></span></li>
+    <li class="multi"><span class="text"><span class="name">Ledgerline</span>
+      <span class="desc">Double-entry accounts on the desktop.</span></span>
+      <span class="btns"><a class="btn" href="https://github.com/ordotools/doodles/releases/download/files/Ledgerline-mac.zip" download>Mac</a><a class="btn" href="https://github.com/ordotools/doodles/releases/download/files/Ledgerline-windows.zip" download>Windows</a><a class="btn" href="https://github.com/ordotools/doodles/releases/download/files/Ledgerline-linux.tar.gz" download>Linux</a></span></li>
+  </ul>
+  <p class="note">On a Mac, open a new app the first time by right-clicking it and choosing Open.</p>
+
+  <h2>Rubrics for the MC</h2>
+  <ul>
+    <li><a href="files/rubrics-holy-week-solemn.pdf">
+      <span class="text"><span class="name">Holy Week, solemn</span>
+      <span class="desc">With deacon and subdeacon.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-holy-week-sung.pdf">
+      <span class="text"><span class="name">Holy Week, sung</span>
+      <span class="desc">Without sacred ministers.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-holy-week-pontifical.pdf">
+      <span class="text"><span class="name">Holy Week, pontifical</span>
+      <span class="desc">With a bishop.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-easter-epistle-gospel.pdf">
+      <span class="text"><span class="name">Epistle and Gospel, Easter</span>
+      <span class="desc">For Holy Saturday, the first Mass of Easter.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li class="multi"><span class="text"><span class="name">Triduum choir rubrics</span>
+      <span class="desc">For the choir.</span></span>
+      <span class="btns"><a class="btn" href="files/rubrics-triduum-choir.pdf">PDF</a><a class="btn" href="files/rubrics-triduum-choir-booklet.pdf">Booklet</a></span></li>
+    <li><a href="files/rubrics-solemn-mass.pdf">
+      <span class="text"><span class="name">Solemn Mass</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-pontifical-mass-no-ap.pdf">
+      <span class="text"><span class="name">Pontifical Mass, no assistant priest</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-corpus-christi-pontifical.pdf">
+      <span class="text"><span class="name">Corpus Christi, pontifical</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-consecration-church.pdf">
+      <span class="text"><span class="name">Consecration of a church</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-portable-altar.pdf">
+      <span class="text"><span class="name">Consecration of a portable altar</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-ordination-priests.pdf">
+      <span class="text"><span class="name">Ordination of priests</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-pentecost-vigil-cantata.pdf">
+      <span class="text"><span class="name">Pentecost Vigil, Missa Cantata</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/rubrics-ap-first-mass.pdf">
+      <span class="text"><span class="name">Assistant priest at a first Mass</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/servers-card.pdf">
+      <span class="text"><span class="name">Servers card</span>
+      <span class="desc">Printable booklet on letter paper.</span></span>
+      <span class="btn">PDF</span></a></li>
+  </ul>
+
+  <h2>Tenebrae and Holy Week chant</h2>
+  <ul>
+    <li><a href="files/tenebrae-maundy-thursday.pdf">
+      <span class="text"><span class="name">Tenebrae, Maundy Thursday</span>
+      <span class="desc">Matins and Lauds.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/tenebrae-good-friday.pdf">
+      <span class="text"><span class="name">Tenebrae, Good Friday</span>
+      <span class="desc">Matins and Lauds.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/tenebrae-holy-saturday.pdf">
+      <span class="text"><span class="name">Tenebrae, Holy Saturday</span>
+      <span class="desc">Matins and Lauds.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/tenebrae-lessons.pdf">
+      <span class="text"><span class="name">Tenebrae lessons</span>
+      <span class="desc">Lamentations in chant.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li class="multi"><span class="text"><span class="name">Triduum Vespers</span>
+      <span class="desc">Vespers for the Sacred Triduum.</span></span>
+      <span class="btns"><a class="btn" href="files/triduum-vespers.pdf">PDF</a><a class="btn" href="files/triduum-vespers-booklet.pdf">Booklet</a></span></li>
+    <li><a href="files/mass-xi.pdf">
+      <span class="text"><span class="name">Mass XI</span></span>
+      <span class="btn">PDF</span></a></li>
+  </ul>
+
+  <h2>Chant books</h2>
+  <ul>
+    <li><a href="files/roman-martyrology.pdf">
+      <span class="text"><span class="name">Roman Martyrology</span>
+      <span class="desc">Not complete yet.</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/passion-st-luke-synagogue.pdf">
+      <span class="text"><span class="name">St Luke Passion</span>
+      <span class="desc">The synagogue part.</span></span>
+      <span class="btn">PDF</span></a></li>
+  </ul>
+
+  <h2>Church booklets</h2>
+  <ul>
+    <li><a href="files/coronation-people-booklet.pdf">
+      <span class="text"><span class="name">Coronation, people’s booklet</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/coronation-priest.pdf">
+      <span class="text"><span class="name">Coronation, priest’s copy</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/first-friday.pdf">
+      <span class="text"><span class="name">First Friday</span></span>
+      <span class="btn">PDF</span></a></li>
+    <li><a href="files/first-friday-music.pdf">
+      <span class="text"><span class="name">First Friday music</span></span>
+      <span class="btn">PDF</span></a></li>
   </ul>
 
   <footer><a href="https://github.com/ordotools/doodles">Source on GitHub</a></footer>
