@@ -636,10 +636,21 @@
       s += `<path d="M${f(x0)},${f(y0)}H${f(x1)}" stroke="${rc}" stroke-width="${f(rw)}"/>`;
     }
     const R0 = bw / 2, cc = (m0 + B) / 2, sy = sides(shape, W, H, cc)[1][0][1], ca = colorsOf(pal, spec.bands.reduce((a, x) => (x.w > a.w ? x : a)));
+    // Corner and placed pieces go on their own layer, drawn above the text, so an overhanging piece covers it.
     let pcs = '';
-    if (spec.corner === 'boss' || spec.corner === 'rosette') for (const [x, y] of [[cc, H - cc], [cc, sy], [W - cc, sy], [W - cc, H - cc]]) pcs += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG(spec.corner, R0, ca, fx, idp, u)}</g>`;
-    for (const p of piecePlaces(spec, shape, W, H, u, width)) pcs += `<g transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f(p.rot)})">${pieceSVG(p.kind, p.r, ca, fx, idp, u)}</g>`;
-    if (pcs) s += `<g${S}>${pcs}</g>`;
+    if (spec.corner === 'boss' || spec.corner === 'rosette') for (const [x, y] of [[cc, H - cc], [cc, sy], [W - cc, sy], [W - cc, H - cc]]) pcs += `<g data-pc="1" transform="translate(${f(x)} ${f(y)})">${pieceSVG(spec.corner, R0, ca, fx, idp, u)}</g>`;
+    for (const p of piecePlaces(spec, shape, W, H, u, width)) {
+      const own = { ...ca, ...(p.piece.fg !== undefined ? { fg: col(pal, p.piece.fg) } : {}), ...(p.piece.fg2 !== undefined ? { fg2: col(pal, p.piece.fg2) } : {}) };
+      pcs += `<g data-pc="1" transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f(p.rot)})">${pieceSVG(p.kind, p.r, own, fx, idp, u, { level: p.level, aspect: p.aspect })}</g>`;
+    }
+    let top = '';
+    if (pcs) {
+      top = `<g${S}>${pcs}</g>`;
+      if (fx.wobble > 0) top = `<g filter="url(#${idp}-wb)">${top}</g>`;
+      if (fx.shadow > 0) top = `<g filter="url(#${idp}-ds2)">${top}</g>`;
+      const td = fxDefs(fx, u, idp, {});
+      top = (td ? `<defs>${td}</defs>` : '') + top;
+    }
     if (fx.grain > 0) { // uneven wash and fine grain over the bands only
       const area = ring(m0) + ring(B) + farea;
       s += `<path d="${area}" fill-rule="evenodd" filter="url(#${idp}-wash)" opacity="${f(0.5 * fx.grain)}"/><path d="${area}" fill-rule="evenodd" filter="url(#${idp}-gr)" opacity="${f(0.35 * fx.grain)}"/>`;
@@ -647,7 +658,7 @@
     if (fx.wobble > 0) s = `<g filter="url(#${idp}-wb)">${s}</g>`;
     if (fx.shadow > 0) s = `<g filter="url(#${idp}-ds2)">${s}</g>`;
     const defs = fxDefs(fx, u, idp, use);
-    return { svg: (defs ? `<defs>${defs}</defs>` : '') + s, inset: B, bottom: fb };
+    return { svg: (defs ? `<defs>${defs}</defs>` : '') + s, top, inset: B, bottom: fb };
   }
 
   // What separates the columns of a single-frame center card: { w, draw(x, y, h) }.

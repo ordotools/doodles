@@ -206,14 +206,14 @@ const memo = (map, key, fn) => { if (!map.has(key)) { if (map.size > 300) map.cl
 // Ornament is shown as an <img> of its SVG, not inline: one image instead of tens of thousands of nodes, so the page
 // repaints fast while you type or pan. Chrome still prints it as vectors. Past 80 URLs, the oldest one not on the page is freed.
 const imgURLs = new Map();
-function svgImg(svg, W, H, vb = `0 0 ${f2(W)} ${f2(H)}`) {
+function svgImg(svg, W, H, vb = `0 0 ${f2(W)} ${f2(H)}`, cls = 'border') {
   const key = vb + svg;
   let url = imgURLs.get(key);
   if (url) imgURLs.delete(key);
   else url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${f2(W)}" height="${f2(H)}" viewBox="${vb}">${svg}</svg>`], { type: 'image/svg+xml' }));
   imgURLs.set(key, url);
   if (imgURLs.size > 80) for (const [k, u] of imgURLs) if (!document.querySelector(`img[src="${u}"]`)) { imgURLs.delete(k); loaded.delete(u); URL.revokeObjectURL(u); break; }
-  return `<img class="border" src="${url}" width="${f2(W)}" height="${f2(H)}" alt="" draggable="false">`;
+  return `<img class="${cls}" src="${url}" width="${f2(W)}" height="${f2(H)}" alt="" draggable="false">`;
 }
 // A new border image takes a moment to load. Until it has, each card keeps showing the picture it had, so nothing blinks.
 const loaded = new Set();
@@ -292,8 +292,9 @@ function ageDefs(a) {
 
 const TONE = `<svg class="tone" width="100%" height="100%" aria-hidden="true"><defs><radialGradient id="tg" r="72%"><stop offset="55%" stop-color="#8d6534" stop-opacity="0"/><stop offset="100%" stop-color="#7a5326" stop-opacity=".9"/></radialGradient></defs><rect width="100%" height="100%" fill="#c4a36a" class="t-wash"/><rect width="100%" height="100%" fill="url(#tg)" class="t-edge"/><rect width="100%" height="100%" filter="url(#f-fox)" class="t-fox"/></svg>`;
 
-// The border-only drawing for one card face, in face px: { svg, W, H, boxes, single }.
+// The border-only drawing for one card face, in face px: { svg, top, W, H, boxes, single }.
 // boxes say where each column's text goes; in one-frame mode svg also holds the dividers between columns.
+// top is the pieces' layer, drawn above the text: per box (box.top) on cards with a frame per column, face-wide in one-frame mode.
 function faceSVG(s, spec, pal) {
   const u = s.u * PX, e = EDGE * PX, fw = s.cardW * PX - 2 * e, fh = s.cardH * PX - 2 * e, wd = state.border.width, shape = state.paper.shape;
   const draw = (sh, W) => memo(borderCache, JSON.stringify([spec, palKey(), sh, W, fh, u, wd]), () => borderSVG(spec, pal, sh, W, fh, u, wd));
@@ -306,19 +307,21 @@ function faceSVG(s, spec, pal) {
       if (i) { svg += div.draw(x, y, h); x += div.w; }
       const b = { x, y, W: inner * g.w / total, H: h };
       x += b.W;
-      return { ...b, svg: Art.columnArch(shape, b.W, b.H, u, pal), ins: Border.SCALE.inset * u, bottom: 0 };
+      return { ...b, svg: Art.columnArch(shape, b.W, b.H, u, pal), top: '', ins: Border.SCALE.inset * u, bottom: 0 };
     });
-    return { svg, W: fw, H: fh, boxes, single: true };
+    return { svg, top: o.top, W: fw, H: fh, boxes, single: true };
   }
-  const boxes = s.panels.map(g => { const W = g.w * PX, b = draw(shape, W); return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, ins: b.inset + Border.SCALE.inset * u, bottom: b.bottom }; });
-  return { svg: boxes.map(b => `<g transform="translate(${f2(b.x)} 0)">${b.svg}</g>`).join(''), W: fw, H: fh, boxes, single: false };
+  const boxes = s.panels.map(g => { const W = g.w * PX, b = draw(shape, W); return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, top: b.top, ins: b.inset + Border.SCALE.inset * u, bottom: b.bottom }; });
+  const at = k => boxes.map(b => `<g transform="translate(${f2(b.x)} 0)">${b[k]}</g>`).join('');
+  return { svg: at('svg'), top: at('top'), W: fw, H: fh, boxes, single: false };
 }
 
 function sheetHTML(s, si, spec, pal) {
   const pw = s.pageW * PX, ph = s.pageH * PX, cw = s.cardW * PX, ch = s.cardH * PX, cx = (pw - cw) / 2, cy = (ph - ch) / 2, e = EDGE * PX;
   const face = faceSVG(s, spec, pal);
-  const deco = face.single ? `<div class="ink">${svgImg(face.svg, face.W, face.H)}</div>` : '';
-  const panels = deco + s.panels.map((g, pi) => panelHTML(s.data.panels[pi], face.boxes[pi], si, pi, pal)).join('');
+  // One-frame card: the frame, the panels and the pieces share one ink group, so pieces cover text and still multiply onto the paper.
+  const cols = s.panels.map((g, pi) => panelHTML(s.data.panels[pi], face.boxes[pi], si, pi, pal)).join('');
+  const panels = face.single ? `<div class="ink">${svgImg(face.svg, face.W, face.H)}${cols}${svgImg(face.top, face.W, face.H, undefined, 'border pieces')}</div>` : cols;
   const badges = s.panels.map((g, pi) => `<b class="pt no-print" data-pt="${si}-${pi}" style="left:${f2(cx + e + (g.x + g.w / 2) * PX)}px;top:${f2(cy + ch + 10)}px"></b>`).join('');
   return `<section class="sheet" data-i="${si}" data-page="${s.page}" style="width:${f2(pw)}px;height:${f2(ph)}px">` +
     `<div class="card" style="left:${f2(cx)}px;top:${f2(cy)}px;width:${f2(cw)}px;height:${f2(ch)}px"><div class="face" style="left:${f2(e)}px;top:${f2(e)}px;width:${f2(face.W)}px;height:${f2(face.H)}px">${panels}</div>${TONE}</div>` +
@@ -359,7 +362,8 @@ function panelHTML(p, box, si, pi, pal) {
   const blocks = p.blocks.filter(x => x !== tb).map(x => blockHTML(x, pal)).join('');
   return `<div class="panel" data-sheet="${si}" data-panel="${pi}" style="left:${f2(box.x)}px;top:${f2(box.y)}px;width:${f2(W)}px;height:${f2(H)}px"><div class="ink">` +
     `${svgImg(box.svg, W, H)}${tymp}` +
-    `<div class="text" lang="la" data-fit="${si}-${pi}" style="left:${f2(ins)}px;top:${f2(ins)}px;width:${f2(cw)}px;height:${f2(th)}px">${floats}${blocks}</div></div></div>`;
+    `<div class="text" lang="la" data-fit="${si}-${pi}" style="left:${f2(ins)}px;top:${f2(ins)}px;width:${f2(cw)}px;height:${f2(th)}px">${floats}${blocks}</div>` +
+    `${svgImg(box.top, W, H, undefined, 'border pieces')}</div></div>`;
 }
 
 function blockHTML(b, pal) {

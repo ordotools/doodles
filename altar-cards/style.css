@@ -191,6 +191,8 @@ main { position: relative; }
 .ink { position: absolute; inset: 0; mix-blend-mode: multiply; }
 .aged .ink { filter: url(#f-age); }
 .ink > .border { position: absolute; inset: 0; }
+.ink .ink { mix-blend-mode: normal; filter: none; } /* a panel inside the one-frame card's ink group: blend and age once */
+.border.pieces { pointer-events: none; }
 .tone { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; display: none; }
 .toned .tone { display: block; }
 .t-wash { opacity: calc(var(--toning) * .16); }

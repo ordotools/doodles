@@ -280,7 +280,8 @@ assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field un
 // ---------- symmetry part 1: shapes and pieces ----------
 // Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work. Bands-only output must never change.
 const GOLD_BANDS = [["b:gilt-plait","square",3371278069],["b:gilt-plait","round",1218027739],["b:rope-swag","square",2603032272],["b:rope-swag","round",1202583921],["b:scrolling-vine","square",3143551526],["b:scrolling-vine","round",2093074324],["b:simple-rule","square",3987710725],["b:simple-rule","round",3960290461],["g:0","square",836477602],["g:0","round",2654964346],["g:1","square",3087756871],["g:1","round",3721729983],["g:2","square",1701030633],["g:2","round",1070341531],["g:3","square",1145988636],["g:3","round",146637610],["g:4","square",4169492442],["g:4","round",3788668514],["g:5","square",297356205],["g:5","round",1936883919]];
-const GOLD_PIECES = [["B:rope-swag","square",3886037704],["B:rope-swag","round",456863986],["B:scrolling-vine","square",3249229425],["B:scrolling-vine","round",3596904001],["P","square",2498461802],["P","round",3456129973]];
+// GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same.
+const GOLD_PIECES = [["B:rope-swag","square",1939510352],["B:rope-swag","round",1298388664],["B:scrolling-vine","square",3241232411],["B:scrolling-vine","round",309549317],["P","square",474047746],["P","round",1275973071]];
 const goldSpec = name => {
   const [k, v] = name.split(':');
   if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
@@ -353,5 +354,18 @@ for (const [shape, W, H] of [['square', 288, 288], ['pointed', 560, 1250], ['rou
   const edge = B.cleanSpec({ ...ds, pieces: [{ kind: 'diamond', at: 'sides', size: 1.6, rot: 0 }] });
   // reach and text start both move with the bands, so width never pushes a piece into the text: size alone decides
   assert.ok(Math.abs(B.pieceReach(edge, 0.6)[0].into - B.pieceReach(edge, 1.5)[0].into) < 1e-12, 'width leaves the reach alone');
+}
+// pieces move to the top layer; the bands below them are unchanged
+{
+  const two = B.borderSVG(withPieces, pal, 'round', 700, 900, 300, 1), pcs = t => (t.match(/data-pc/g) || []).length;
+  const none = B.borderSVG(B.cleanSpec({ ...withPieces, pieces: [] }), pal, 'round', 700, 900, 300, 1);
+  assert.strictEqual((two.svg.match(/<g /g) || []).length, (none.svg.match(/<g /g) || []).length, 'no pieces left in the band layer');
+  assert.ok(pcs(two.svg) === 0 && pcs(two.top) === 3, 'pieces on top');
+  assert.ok(!/\s[\w-]+(?=[\s/>])(?!=)/.test(two.top.replace(/"[^"]*"/g, '""')), 'every attribute has a value: an SVG image must be valid XML');
+  assert.strictEqual(B.borderSVG(B.cleanSpec({ ...ds, corner: 'block' }), pal, 'round', 700, 900, 300, 1).top, '');
+  GOLD_PIECES.forEach(([name, shape, h]) => assert.strictEqual(A.hash(goldSVG(name, shape, true)), h, 'pieces unchanged: ' + name + ' ' + shape));
+  // a piece's own colours win over the widest band's
+  const own = B.cleanSpec({ ...ds, pieces: [{ kind: 'circle', at: 'top', size: 1, rot: 0, fg: 4, fg2: 2, level: 1 }] });
+  assert.ok(B.borderSVG(own, pal, 'square', 700, 900, 300, 1).top.includes(B.col(pal, 4)));
 }
 console.log('ok');

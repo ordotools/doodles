@@ -16,7 +16,7 @@ function drawDesigner() {
   if (!dOpen) return;
   const s = dSheet(), face = faceSVG(s, state.border.spec, palOf());
   const arches = face.single ? face.boxes.map(b => `<g transform="translate(${f2(b.x)} ${f2(b.y)})">${b.svg}</g>`).join('') : '';
-  dFace = face.svg + arches; dFaceW = face.W; dFaceH = face.H;
+  dFace = face.svg + arches + face.top; dFaceW = face.W; dFaceH = face.H;
   dPaper.style.background = state.paper.color;
   if (!dVB) { dCrop = null; dPaper.replaceChildren(); dZoomTo('whole'); }
   dRaster();
