@@ -155,14 +155,14 @@ function persist() {
 
 // ---------- geometry (inches) ----------
 // The user sets each card's exact cut size; all cards share one height. The design sits EDGE inside the cut,
-// so panels are measured from that inner box. u is the unit that ornament and spacing scale with.
+// so panels are measured from that inner box. u is the unit that ornament and spacing scale with, the same on every card.
 function geometry(st = state) {
-  const P = st.paper, H = P.height, u = 0.5 * H, ih = H - 2 * EDGE;
+  const P = st.paper, H = P.height, u = Art.unit(H, P.sideW), ih = H - 2 * EDGE;
   const sheets = st.sheets.map(data => {
     const center = data.panels.length > 1, W = center ? P.centerW : P.sideW, paper = PAPERS[center ? P.center : P.side], land = W > H;
-    const cols = center ? Art.columns(W - 2 * EDGE, 0.035 * H) : [{ x: 0, w: W - 2 * EDGE }];
+    const cols = center ? Art.columns(W - 2 * EDGE, Border.SCALE.gutter * u) : [{ x: 0, w: W - 2 * EDGE }];
     return { data, panels: cols.map(c => ({ ...c, h: ih })), page: center ? 'center' : 'side', paperName: paper[0], land,
-      pageW: land ? paper[2] : paper[1], pageH: land ? paper[1] : paper[2], cardW: W, cardH: H };
+      pageW: land ? paper[2] : paper[1], pageH: land ? paper[1] : paper[2], cardW: W, cardH: H, u };
   });
   return { H, u, sheets };
 }
@@ -265,7 +265,7 @@ const TONE = `<svg class="tone" width="100%" height="100%" aria-hidden="true"><d
 // The border-only drawing for one card face, in face px: { svg, W, H, boxes, single }.
 // boxes say where each column's text goes; in one-frame mode svg also holds the dividers between columns.
 function faceSVG(s, spec, pal) {
-  const u = 0.5 * s.cardH * PX, e = EDGE * PX, fw = s.cardW * PX - 2 * e, fh = s.cardH * PX - 2 * e, wd = state.border.width, shape = state.paper.shape;
+  const u = s.u * PX, e = EDGE * PX, fw = s.cardW * PX - 2 * e, fh = s.cardH * PX - 2 * e, wd = state.border.width, shape = state.paper.shape;
   const draw = (sh, W) => memo(borderCache, JSON.stringify([spec, state.border.palette, sh, W, fh, u, wd]), () => borderSVG(spec, pal, sh, W, fh, u, wd));
   if (single(s)) {
     // one frame round the whole card; the columns sit inside it, split by a narrow band, a line, or a gap
@@ -276,11 +276,11 @@ function faceSVG(s, spec, pal) {
       if (i) { svg += div.draw(x, y, h); x += div.w; }
       const b = { x, y, W: inner * g.w / total, H: h };
       x += b.W;
-      return { ...b, svg: Art.columnArch(shape, b.W, b.H, u, pal), ins: 0.04 * u, bottom: 0 };
+      return { ...b, svg: Art.columnArch(shape, b.W, b.H, u, pal), ins: Border.SCALE.inset * u, bottom: 0 };
     });
     return { svg, W: fw, H: fh, boxes, single: true };
   }
-  const boxes = s.panels.map(g => { const W = g.w * PX, b = draw(shape, W); return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, ins: b.inset + 0.04 * u, bottom: b.bottom }; });
+  const boxes = s.panels.map(g => { const W = g.w * PX, b = draw(shape, W); return { x: g.x * PX, y: 0, W, H: fh, svg: b.svg, ins: b.inset + Border.SCALE.inset * u, bottom: b.bottom }; });
   return { svg: boxes.map(b => `<g transform="translate(${f2(b.x)} 0)">${b.svg}</g>`).join(''), W: fw, H: fh, boxes, single: false };
 }
 
@@ -320,7 +320,7 @@ function panelHTML(p, box, si, pi, pal) {
     for (let k = 0; k <= 40; k++) { const x = cw * k / 40; pts.push(`${f2(x)}px ${f2(yc(x))}px`); }
     pts.push(`${f2(cw)}px ${f2(ih)}px`, `0px ${f2(ih)}px`);
     tymp = `<img class="blk tymp" data-id="${tb.id}" src="${imgSrc(tb)}" alt="" style="left:${f2(ins)}px;top:${f2(ins)}px;width:${f2(cw)}px;height:${f2(ih)}px;clip-path:polygon(${pts.join(',')})">`;
-    minTop = ih + 0.03 * u;
+    minTop = ih + Border.SCALE.gap * u;
   }
   const c = archCarve(shape, W, ins, cw, minTop);
   // left/right interleaved: a float may not sit higher than any float before it in the source.

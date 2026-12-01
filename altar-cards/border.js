@@ -17,7 +17,7 @@
   const SCALE = Object.freeze({
     steps: STEPS,                                   // s0…s6
     bands: STEPS.map(s => Math.min(s, 0.09)),       // band widths: s0…s6, s6 capped at 0.09
-    margin: STEPS[3], inset: STEPS[3], gutter: STEPS[5], frieze: STEPS[5],
+    margin: STEPS[3], inset: STEPS[4], gutter: STEPS[5], frieze: STEPS[5],
     rule: STEPS[2], gap: STEPS[3], divider: [STEPS[2], STEPS[3]],
   });
   const W = SCALE.bands;

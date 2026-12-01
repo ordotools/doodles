@@ -185,11 +185,11 @@ main { position: relative; }
 .b-prayer, .b-verse { text-align: var(--align); hyphens: manual; }
 .b-prayer { margin-top: .4em; }
 .b-verse { text-indent: 1.2em; margin-top: .18em; }
-.b-rubric { font-family: var(--rubricf); color: var(--rubric); text-transform: uppercase; text-align: center; font-size: .76em; font-weight: 600; letter-spacing: .07em; line-height: 1.22; margin: .75em 0 .2em; }
-.b-title { font-family: var(--title); color: var(--rubric); text-align: center; font-size: 2.3em; line-height: 1.12; margin: .05em 0 .1em; }
-.b-subtitle { font-family: var(--title); color: var(--rubric); text-align: center; font-size: 1.35em; line-height: 1.2; margin: .15em 0 .2em; }
-.b-emphasis { text-align: center; font-weight: 700; font-size: 1.42em; letter-spacing: .03em; line-height: 1.15; margin: .55em 0 .25em; }
-.b-note { text-align: center; color: var(--rubric); font-style: italic; font-size: .78em; line-height: 1.25; margin-top: .45em; }
+.b-rubric { font-family: var(--rubricf); color: var(--rubric); text-transform: uppercase; text-align: center; font-size: .71em; font-weight: 600; letter-spacing: .07em; line-height: 1.22; margin: .75em 0 .2em; }
+.b-title { font-family: var(--title); color: var(--rubric); text-align: center; font-size: 2em; line-height: 1.12; margin: .05em 0 .1em; }
+.b-subtitle { font-family: var(--title); color: var(--rubric); text-align: center; font-size: 1.41em; line-height: 1.2; margin: .15em 0 .2em; }
+.b-emphasis { text-align: center; font-weight: 700; font-size: 1.41em; letter-spacing: .03em; line-height: 1.15; margin: .55em 0 .25em; }
+.b-note { text-align: center; color: var(--rubric); font-style: italic; font-size: .71em; line-height: 1.25; margin-top: .45em; }
 .b-note + .b-note { margin-top: .2em; }
 .rub { color: var(--rubric); font-style: italic; }
 .rub.x { font-style: normal; }

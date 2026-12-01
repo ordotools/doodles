@@ -237,11 +237,12 @@
   // border doesn't eat the text column; U_SIDE is the knob for how far.
   const U_SIDE = 1.25;
   const unit = (height, sideW) => 0.5 * Math.min(height, U_SIDE * sideW);
-  // Center card columns, 1 : 1.15 : 1 across width W with two gutters: [{ x, w }]
+  // Center card columns, 1 : MID_COL : 1 across width W with two gutters: [{ x, w }]
+  const MID_COL = 1.15; // middle column's width over a side column's, ≈ 2/√3
   function columns(W, gut) {
-    const c = (W - 2 * gut) / 3.15;
+    const c = (W - 2 * gut) / (2 + MID_COL);
     let x = 0;
-    return [1, 1.15, 1].map(k => { const p = { x, w: c * k }; x += p.w + gut; return p; });
+    return [1, MID_COL, 1].map(k => { const p = { x, w: c * k }; x += p.w + gut; return p; });
   }
 
   const API = { PALETTES, PAPERS, MAX_LONG, MAX_SHORT, f, rng, hash, topY, outlinePts, pathD, lineD, walker, along, columnArch, archCarve, dropCap, frameSVG, paperFor, eighth, columns, EDGE, root2Set, framed, unit };

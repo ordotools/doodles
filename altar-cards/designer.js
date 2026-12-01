@@ -7,8 +7,8 @@ let dOpen = false, dSnap = null, dWhich = 'side', dVB = null, dRaf = 0, dStep = 
 const dSheet = () => geometry().sheets.find(s => s.page === dWhich);
 // inset of the border and the frieze height, in face px
 function dMeasure(s) {
-  const u = 0.5 * s.cardH * PX, b = state.border, sp = b.spec;
-  return { u, I: (0.03 + sp.bands.reduce((a, x) => a + x.w, 0) * b.width) * u, fb: sp.frieze ? 0.075 * u * b.width : 0 };
+  const u = s.u * PX, b = state.border, sp = b.spec, S = Border.SCALE;
+  return { u, I: (S.margin + sp.bands.reduce((a, x) => a + x.w, 0) * b.width) * u, fb: sp.frieze ? S.frieze * u * b.width : 0 };
 }
 
 function drawDesigner() {
@@ -208,7 +208,7 @@ function dBuildControls() {
   const bands = `<p class="note">Outside edge at the top, inside edge at the bottom.</p><div class="dbands">${list}</div>` +
     `<div class="dpair"><button data-act="add"${n >= 6 ? ' disabled' : ''}>Add a band</button><button data-act="remove"${n <= 1 ? ' disabled' : ''}>Remove</button></div>` +
     `<div class="field"><span class="lbl">Pattern</span>${elTiles(P + 'el', b)}</div>` +
-    dSlider('Width', P + 'w', b.w, 0.012, 0.09, 0.001, ['Narrow', 'Wide']) +
+    dSlider('Width', P + 'w', Border.SCALE.bands.indexOf(b.w), 0, 6, 1, ['Narrow', 'Wide']) +
     dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches('Main', P + 'fg', b.fg) + dSwatches('Second', P + 'fg2', b.fg2) +
     `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
     (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ['swag', 'Swag']], 'three')}</div>` +
@@ -256,10 +256,12 @@ dctl.addEventListener('input', e => {
   const el = e.target;
   if (el.type !== 'range' || !el.dataset.sp) return;
   let v = el.dataset.neg != null ? -el.value : +el.value;
-  if (/^bands\.\d+\.w$/.test(el.dataset.sp)) { // a band can only widen into the room the others leave
-    const bs = state.border.spec.bands, others = bs.reduce((a, b, i) => a + (i === dBand ? 0 : b.w), 0);
-    v = Math.min(v, Math.max(0.012, 0.2 - others));
-    el.value = v;
+  if (/^bands\.\d+\.w$/.test(el.dataset.sp)) { // the slider moves through the scale's steps; a band can only widen into the room the others leave
+    const bs = state.border.spec.bands, others = bs.reduce((a, b, i) => a + (i === dBand ? 0 : b.w), 0), W = Border.SCALE.bands;
+    let i = v;
+    while (i > 0 && W[i] > 0.2 - others + 1e-9) i--;
+    el.value = i;
+    v = W[i];
   }
   setK(state.border.spec, el.dataset.sp, v);
   dTouched();
