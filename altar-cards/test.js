@@ -415,4 +415,35 @@ assert.deepStrictEqual(A.along([[0, 0], [100, 0]], 10, 5, (L, i) => i).length, A
   assert.ok(t.length > 10 && t.every(([, y]) => Math.abs(y - p.y) > p.r), 'tiles stop short of the piece');
   for (const el of ['plait', 'scroll']) B.borderSVG(B.cleanSpec({ ...stop, bands: [{ ...ds.bands[0], el, w: 0.06 }] }), pal, 'round', 700, 900, 300, 1); // draws without throwing
 }
+// final review fixes
+{ // the fleur's layers are mirror-symmetric (H/V take one number, so parse by command)
+  const xsOf = d => { const xs = []; let x = 0; for (const [, c, a] of d.matchAll(/([MLHVCAZ])([^MLHVCAZ]*)/g)) { const n = (a.match(/-?\d*\.?\d+/g) || []).map(Number); if (c === 'H') xs.push(x = n[0]); else if (c === 'V' || c === 'Z') continue; else if (c === 'A') for (let i = 0; i < n.length; i += 7) xs.push(x = n[i + 5]); else for (let i = 0; i < n.length; i += 2) xs.push(x = n[i]); } return xs; };
+  const Q = B.painter({ fx: { ...ds.fx, keyline: 0 }, u: 300, ink: '#000', idp: 't' }), c = { fg: '#111111', fg2: '#222222', gold: '#333333' };
+  for (const d of [...B.shapeSVG('fleur', 100, { level: 3 }, c, Q).matchAll(/<path d="([^"]+)"/g)].map(m => m[1])) {
+    // each part's centre has a mirror partner (the side petals pair up; the rest sit on the axis)
+    const cs = d.split(/(?=M)/).map(xsOf).map(xs => (Math.min(...xs) + Math.max(...xs)) / 2).sort((a, b) => a - b);
+    cs.forEach((cx, i) => assert.ok(Math.abs(cx + cs[cs.length - 1 - i]) < 1e-6, 'fleur layer symmetric: ' + cs.join(' ')));
+  }
+}
+{ // a bottom piece over a frieze keeps its old size: size x min(R0, frieze/2)
+  const u = 300, sp = s => B.cleanSpec({ ...ds, frieze: { el: 'rosette', bg: 3, fg: 1, fg2: 2 }, pieces: [{ kind: 'boss', at: 'bottom', size: s, rot: 0 }] });
+  const o = B.borderSVG(sp(1), pal, 'square', 700, 900, u, 1), R0 = (o.inset - B.SCALE.margin * u) / 2, fb = B.SCALE.frieze * u;
+  for (const s of [0.3, 0.6, 1]) assert.ok(Math.abs(B.piecePlaces(sp(s), 'square', 700, 900, u, 1)[0].r - s * Math.min(R0, fb / 2)) < 1e-9, 'frieze piece size ' + s);
+}
+{ // a side piece stops short of an enlarged library corner
+  for (const cornerSize of [1.5, 2]) for (const size of [0.6, 1, 2]) for (const pos of [-1, 1]) {
+    const sp = B.cleanSpec({ ...ds, corner: 'diamond', cornerSize, pieces: [{ kind: 'circle', at: 'sides', size, rot: 0, pos }] });
+    const p = B.piecePlaces(sp, 'square', 700, 900, 300, 1)[0], top = B.borderSVG(sp, pal, 'square', 700, 900, 300, 1).top;
+    const cs = [...top.matchAll(/data-pc="1" transform="translate\(([\d.]+) ([\d.]+)\)/g)].map(m => [+m[1], +m[2]]).slice(0, 4);
+    const m0 = B.SCALE.margin * 300, inset = B.borderSVG(sp, pal, 'square', 700, 900, 300, 1).inset, R0 = (inset - m0) / 2, Rmax = (inset + B.SCALE.inset * 300 + B.SCALE.steps[5] * 300) / 2, rc = R0 + (cornerSize - 1) * (Rmax - R0);
+    for (const [x, y] of cs) assert.ok(Math.hypot(x - p.x, y - p.y) >= p.r + rc - 1e-6, `clear of a size-${cornerSize} corner (size ${size}, pos ${pos})`);
+  }
+}
+{ // on a wave the collar sits on the rope's end, not on the straight centreline
+  const u = 300, wave = B.cleanSpec({ ...ds, corner: 'none', bands: [{ ...ds.bands[0], el: 'rope', w: 0.06, size: 0.6, curve: 'wave', period: 3, amp: 0.35 }], pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop' }] });
+  const w = wave.bands[0].w * u, c = B.SCALE.margin * u + w / 2, path = B.pathAlong(B.sides('square', 700, 900, c)[0], 'wave', 3 * w, 0.35 * w);
+  const collars = [...B.borderSVG(wave, pal, 'square', 700, 900, u, 1).svg.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">/g)].map(m => [+m[1], +m[2]]).filter(([x, y]) => x < 60 && y > 5); // skip paint's tiny keyline offsets
+  assert.ok(collars.length >= 2, 'collars drawn');
+  for (const [x, y] of collars) assert.ok(Math.min(...path.map(([px, py]) => Math.hypot(px - x, py - y))) < 0.5, 'collar on the rope path');
+}
 console.log('ok');

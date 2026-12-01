@@ -363,7 +363,8 @@
       if (pts.length >= 2) s += draw(pts);
       for (const [at, toward] of [[a, -1], [z, 1]]) {
         if (at <= 1e-6 || at >= len - 1e-6) continue; // a corner end, not a cut
-        const [x, y, ang] = wk.at(at), r = ang * Math.PI / 180, dir = [Math.cos(r) * toward, Math.sin(r) * toward];
+        const i = Math.round(at / len * N), [x, y] = all[i], q0 = all[Math.max(0, i - 1)], q1 = all[Math.min(N, i + 1)], tl = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) || 1;
+        const dir = [(q1[0] - q0[0]) / tl * toward, (q1[1] - q0[1]) / tl * toward];
         ends += tendrilSVG(voluteGeom([x, y], dir, 1, w), 0.13 * w, 0.035 * w, colors, Q) + tendrilSVG(voluteGeom([x, y], dir, -1, w), 0.13 * w, 0.035 * w, colors, Q);
         ends += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', collarR, colors, fx, idp, u)}</g>`;
       }
@@ -428,9 +429,21 @@
   }
   // A shape's outline scaled by r, each part (subpath) shrunk by k about its own centre, so inner layers nest in every
   // petal of a fleur-de-lis. Parts with arcs shrink about the origin, which is their centre.
+  function pathXY(d) {
+    const pts = [];
+    let x = 0, y = 0;
+    for (const [, c, a] of d.matchAll(/([MLHVCAZ])([^MLHVCAZ]*)/g)) {
+      const n = (a.match(/-?\d*\.?\d+/g) || []).map(Number);
+      if (c === 'H') x = n[0]; else if (c === 'V') y = n[0]; else if (c === 'Z') continue;
+      else if (c === 'A') { for (let i = 0; i < n.length; i += 7) { x = n[i + 5]; y = n[i + 6]; } }
+      else for (let i = 0; i + 1 < n.length; i += 2) { x = n[i]; y = n[i + 1]; pts.push([x, y]); }
+      if (c === 'H' || c === 'V' || c === 'A') pts.push([x, y]);
+    }
+    return pts;
+  }
   function layerPath(d, r, k, aspect) {
     return d.split(/(?=M)/).map(sub => {
-      const n = (sub.match(/-?\d*\.?\d+/g) || []).map(Number), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2);
+      const p = pathXY(sub), xs = p.map(q => q[0]), ys = p.map(q => q[1]);
       const arc = sub.includes('A'), cx = arc ? 0 : (Math.min(...xs) + Math.max(...xs)) / 2, cy = arc ? 0 : (Math.min(...ys) + Math.max(...ys)) / 2;
       return scalePath(sub, r * k, r * k * aspect, r * cx * (1 - k), r * cy * (1 - k) * aspect);
     }).join('');
@@ -462,7 +475,7 @@
     const fb = spec.frieze ? SCALE.frieze * width : 0;
     const out = spec.pieces.map(p => {
       const r = pieceRadius(p.size, m0, B, 1), name = PIECE_LABELS[p.kind], place = p.at;
-      if (p.at === 'bottom' && fb) { const rr = Math.min(r, fb / 2); return { name, place, into: B + fb / 2 + rr - (T + fb) }; }
+      if (p.at === 'bottom' && fb) { const rr = p.size <= 1 ? p.size * Math.min(R0, fb / 2) : Math.min(r, fb / 2); return { name, place, into: B + fb / 2 + rr - (T + fb) }; }
       return { name, place, into: Math.max(m0 + R0, r) + r - T };
     });
     if (SHAPES[spec.corner]) { const r = pieceRadius(spec.cornerSize || 1, m0, B, 1); out.push({ name: SHAPE_NAMES[spec.corner], place: 'corners', into: Math.max(m0 + R0, r) + r - T }); }
@@ -476,6 +489,8 @@
   // text, turning with the side), 'out' (that plus 180).
   function piecePlaces(spec, shape, W, H, u, width = 1) {
     const m0 = SCALE.margin * u, B = bandsInset(spec, u, width), R0 = (B - m0) / 2, fb = spec.frieze ? SCALE.frieze * u * width : 0, gap = SCALE.gap * u, out = [];
+    const cor = { r: 0, o: 0, sy: 0, topOnly: spec.cornerOn === 'top' }; // a library corner: its radius, inset and top centre
+    if (SHAPES[spec.corner]) { cor.r = pieceRadius(spec.cornerSize || 1, m0, B, u); cor.o = Math.max(m0 + R0, cor.r); cor.sy = sides(shape, W, H, cor.o)[1][0][1]; }
     for (const p of spec.pieces) {
       const r0 = pieceRadius(p.size, m0, B, u), pos = p.pos || 0, turn = p.turn || 'upright';
       let inset = 0; // the centre's distance in from the face edge
@@ -483,13 +498,18 @@
         const wk = walker(seg), [x, y, a] = wk.at(k), base = turn === 'upright' ? 0 : a + (turn === 'out' ? 180 : 0);
         out.push({ x, y, r, o: inset, rot: base + p.rot, kind: p.kind, level: p.level || 2, aspect: p.kind === 'diamond' ? 0.6 : 1, side, s: k, piece: p });
       };
-      const slide = (seg, r, dir) => { const len = walker(seg).len, range = Math.max(0, len / 2 - r - R0 - gap); return len / 2 + dir * pos * range; };
-      if (p.at === 'bottom' && fb) { const r = Math.min(r0, fb / 2), seg = [[W - B, H - B - fb / 2], [B, H - B - fb / 2]]; inset = B + fb / 2; put(3, seg, slide(seg, r, -1), r); continue; }
-      const o = Math.max(m0 + R0, r0), sd = sides(shape, W, H, o);
+      // cl0 / cl1: room to keep clear at the segment's start / end (corner piece plus a gap); pos slides towards one end
+      const slide = (seg, r, dir, cl0 = R0 + gap, cl1 = R0 + gap) => { const len = walker(seg).len, range = Math.max(0, len / 2 - r - (dir * pos > 0 ? cl1 : cl0)); return len / 2 + dir * pos * range; };
+      if (p.at === 'bottom' && fb) { const r = p.size <= 1 ? p.size * Math.min(R0, fb / 2) : Math.min(r0, fb / 2), seg = [[W - B, H - B - fb / 2], [B, H - B - fb / 2]]; inset = B + fb / 2; put(3, seg, slide(seg, r, -1), r); continue; }
+      const o = Math.max(m0 + R0, r0), sd = sides(shape, W, H, o), syo = sd[1][0][1];
       inset = o;
-      if (p.at === 'sides') { put(0, sd[0], slide(sd[0], r0, 1), r0); put(2, sd[2], slide(sd[2], r0, -1), r0); }
-      else if (p.at === 'top') { const len = walker(sd[1]).len; put(1, sd[1], shape === 'square' ? slide(sd[1], r0, 1) : len / 2, r0); }
-      else put(3, sd[3], slide(sd[3], r0, -1), r0);
+      // a library corner larger than the border needs more room than R0: clear its centre by both radii
+      const libTop = cor.r > 0, libBottom = cor.r > 0 && !cor.topOnly;
+      const clTop = libTop ? Math.max(R0, cor.sy - syo + cor.r) + gap : R0 + gap, clBottom = libBottom ? Math.max(R0, cor.o - o + cor.r) + gap : R0 + gap;
+      const clAcross = libTop ? Math.max(R0, cor.o - o + cor.r) + gap : R0 + gap;
+      if (p.at === 'sides') { put(0, sd[0], slide(sd[0], r0, 1, clBottom, clTop), r0); put(2, sd[2], slide(sd[2], r0, -1, clTop, clBottom), r0); }
+      else if (p.at === 'top') { const len = walker(sd[1]).len; put(1, sd[1], shape === 'square' ? slide(sd[1], r0, 1, clAcross, clAcross) : len / 2, r0); }
+      else { const clB = libBottom ? Math.max(R0, cor.o - o + cor.r) + gap : R0 + gap; put(3, sd[3], slide(sd[3], r0, -1, clB, clB), r0); }
     }
     return out;
   }

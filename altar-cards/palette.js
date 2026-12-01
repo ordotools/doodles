@@ -70,10 +70,12 @@ function palPreview() {
   const sp = Latin.splitInitial(text), cap = Art.dropCap(sp.cap, T.dcStyle, { ...pCur, rubric: T.red }, T.dcFont, 5);
   const blk = (type, inner) => `<div class="blk b-${type}"><div class="tx">${inner}</div></div>`;
   pprev.innerHTML = `<div class="palcard" style="width:${f2(fw)}px;height:${f2(fh)}px;background-color:${state.paper.color}">` +
-    `<div class="ink">${svgImg(o.svg, fw, fh)}</div>` +
+    // border, text and pieces share one ink group, as on the cards, so pieces cover the text
+    `<div class="ink">${svgImg(o.svg, fw, fh)}` +
     `<div class="text" lang="la" style="left:${f2(ins)}px;top:${f2(top)}px;width:${f2(fw - 2 * ins)}px;height:${f2(fh - top - ins - o.bottom)}px;font-size:${fs}">` +
     blk('subtitle', 'Initium') + blk('title', 'Sancti Evangelii') + blk('rubric', 'Sacerdos dicit:') +
-    blk('prayer', `${cap}<span class="fw">${Latin.esc(sp.word)}</span>${Latin.inline(sp.rest, o2)}`) + '</div></div>';
+    blk('prayer', `${cap}<span class="fw">${Latin.esc(sp.word)}</span>${Latin.inline(sp.rest, o2)}`) + '</div>' +
+    `${svgImg(o.top, fw, fh, undefined, 'border pieces')}</div></div>`;
   const card = pprev.firstChild, k = Math.min((pprev.clientWidth - 48) / fw, (pprev.clientHeight - 48) / fh);
   for (const v of work.style) if (v.startsWith('--')) card.style.setProperty(v, work.style.getPropertyValue(v)); // the card's fonts, spacing and red
   card.style.transform = `translate(-50%, -50%) scale(${f2(Math.max(0.05, k) * 1000) / 1000})`;
