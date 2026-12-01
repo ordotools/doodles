@@ -26,6 +26,20 @@ const DC_STYLES = [['illuminated', 'Illuminated'], ['filigree', 'Penwork'], ['gi
 const FRAMES = [['cresting', 'Gilt crest'], ['gilt', 'Gilt'], ['walnut', 'Walnut'], ['none', 'None']];
 const TYPES = [['prayer', 'Prayer with initial'], ['verse', 'Verse'], ['rubric', 'Rubric'], ['title', 'Title'], ['subtitle', 'Subtitle'], ['emphasis', 'Large capitals'], ['note', 'Small red note']];
 const PLACEHOLDER = { prayer: 'Oremus. Type the prayer here.', verse: 'Type the verse here.', rubric: 'Rubric', title: 'Titulus', subtitle: 'Subtitulus', emphasis: 'VERBA', note: 'Nota' };
+// The red for rubrics, titles and notes is typography, not part of a palette: these are the reds the palettes used to carry.
+const REDS = [['Vermilion', '#cf5f36'], ['Gothic red', '#b1261c'], ['Madder', '#b63f2d'], ['Letterpress red', '#bd2e23'], ['Requiem brown', '#6e5836']];
+// The palette in use, built-in or the set's own, with the set's red. Every palette lookup goes through here.
+function palOf(st = state) {
+  const b = st.border, base = b.palette === 'custom' && b.custom ? b.custom : PALETTES[b.palette] || PALETTES.chromolith;
+  return { ...base, rubric: st.type.red };
+}
+const palKey = (st = state) => JSON.stringify(palOf(st));
+const palChips = p => `<i>${[...p.colors.slice(0, 4), p.gold].map(c => `<b style="background:${c}"></b>`).join('')}</i>`;
+// Palette tiles for a radio group: the built-in palettes, then the set's own once it has one.
+function palTiles(name) {
+  const b = state.border, list = [...Object.entries(PALETTES), ...(b.custom ? [['custom', b.custom]] : [])];
+  return list.map(([k, p]) => `<label><input type="radio" name="${name}" value="${k}"${k === b.palette ? ' checked' : ''}><span>${p.name}${palChips(p)}</span></label>`).join('');
+}
 
 // ---------- state ----------
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -36,8 +50,8 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const DEFAULTS = () => ({
   v: 1,
   paper: { side: 'letter', center: 'tabloid', color: '#f1e7cf', fit: 'root2', height: 10, sideW: 5.5, centerW: 16.5, mat: 2, moulding: 1, shape: 'square' },
-  border: { seed: 11, richness: 0.8, palette: 'chromolith', width: 1, center: 'single', divider: 'band', origin: 'generated', name: '', spec: genBorder(11, 0.8) },
-  type: { body: 'Old Standard TT', title: 'UnifrakturMaguntia', rubric: 'Zilla Slab', dcFont: 'Uncial Antiqua', dcStyle: 'illuminated', dcLines: 3, size: 12, leading: 1.28, tracking: 0, wordSpacing: 0, justify: true, hyphens: true, cross: '✠' },
+  border: { seed: 11, richness: 0.8, palette: 'chromolith', custom: null, width: 1, center: 'single', divider: 'band', origin: 'generated', name: '', spec: genBorder(11, 0.8) },
+  type: { body: 'Old Standard TT', title: 'UnifrakturMaguntia', rubric: 'Zilla Slab', dcFont: 'Uncial Antiqua', dcStyle: 'illuminated', dcLines: 3, size: 12, leading: 1.28, tracking: 0, wordSpacing: 0, justify: true, hyphens: true, cross: '✠', red: '#cf5f36', ink: '#2a2521' },
   age: { wear: 0, toning: 0.2, foxing: 0 },
   frame: 'cresting',
   sheets: Latin.defaultSheets().map(s => ({ name: s.name, panels: s.panels.map(p => ({ blocks: p.blocks.map(b => ({ id: uid(), ...b })) })) })),
@@ -46,7 +60,7 @@ const DEFAULTS = () => ({
 // Everything loaded from storage or a file passes through here: unknown values fall back to defaults.
 const ENUMS = {
   'paper.side': Object.keys(PAPERS), 'paper.center': Object.keys(PAPERS), 'paper.shape': SHAPES.map(x => x[0]), 'paper.fit': ['root2', 'custom'],
-  'border.palette': Object.keys(PALETTES), 'border.center': ['single', 'triple'], 'border.divider': ['band', 'rule', 'gap'], 'border.origin': ['generated', 'custom', 'saved', 'builtin'], 'type.body': FONTS.body, 'type.title': FONTS.title, 'type.rubric': FONTS.rubric,
+  'border.palette': [...Object.keys(PALETTES), 'custom'], 'type.red': REDS.map(r => r[1]), 'type.ink': [...new Set(Object.values(PALETTES).map(p => p.ink))], 'border.center': ['single', 'triple'], 'border.divider': ['band', 'rule', 'gap'], 'border.origin': ['generated', 'custom', 'saved', 'builtin'], 'type.body': FONTS.body, 'type.title': FONTS.title, 'type.rubric': FONTS.rubric,
   'type.dcFont': FONTS.dc, 'type.dcStyle': DC_STYLES.map(x => x[0]), 'type.cross': ['✠', '†'], frame: FRAMES.map(x => x[0]),
 };
 const RANGES = {
@@ -72,6 +86,12 @@ function sanitize(raw) {
   for (const k of ['type.justify', 'type.hyphens']) { const v = getK(s, k); if (typeof v === 'boolean') setK(d, k, v); }
   if (/^#[0-9a-f]{6}$/i.test(getK(s, 'paper.color'))) d.paper.color = s.paper.color.toLowerCase();
   const rb = s.border && typeof s.border === 'object' ? s.border : {};
+  d.border.custom = Art.cleanPalette(rb.custom);
+  if (d.border.palette === 'custom' && !d.border.custom) d.border.palette = 'chromolith';
+  // sets saved before the red and text ink moved to typography keep their palette's
+  const old = PALETTES[d.border.palette];
+  if (old && getK(s, 'type.red') === undefined) d.type.red = old.rubric;
+  if (old && getK(s, 'type.ink') === undefined) d.type.ink = old.ink;
   if (typeof rb.name === 'string') d.border.name = rb.name.slice(0, 60);
   // sets saved before borders became specs carry only a seed and richness: generate their spec once
   if (rb.spec && typeof rb.spec === 'object') d.border.spec = Border.cleanSpec(rb.spec);
@@ -221,7 +241,7 @@ function render(opt = {}) {
   const before = opt.flip ? rects() : null;
   G = geometry();
   applyVars();
-  const pal = PALETTES[state.border.palette];
+  const pal = palOf();
   const spec = state.border.spec;
   const shown = [...stage.querySelectorAll('img.border')].map(i => i.src);
   stage.innerHTML = G.sheets.map((s, si) => sheetHTML(s, si, spec, pal)).join('');
@@ -237,9 +257,9 @@ function render(opt = {}) {
 }
 
 function applyVars() {
-  const T = state.type, pal = PALETTES[state.border.palette], s = work.style, A = state.age;
+  const T = state.type, s = work.style, A = state.age;
   const vars = {
-    '--paper': state.paper.color, '--ink': pal.ink, '--rubric': pal.rubric,
+    '--paper': state.paper.color, '--ink': T.ink, '--rubric': T.red,
     '--body': `"${T.body}", serif`, '--title': `"${T.title}", serif`, '--rubricf': `"${T.rubric}", serif`,
     '--lh': T.leading, '--track': T.tracking + 'em', '--ws': T.wordSpacing + 'em', '--dcl': T.dcLines,
     '--align': T.justify ? 'justify' : 'left', '--toning': A.toning, '--foxing': A.foxing,
@@ -275,7 +295,7 @@ const TONE = `<svg class="tone" width="100%" height="100%" aria-hidden="true"><d
 // boxes say where each column's text goes; in one-frame mode svg also holds the dividers between columns.
 function faceSVG(s, spec, pal) {
   const u = s.u * PX, e = EDGE * PX, fw = s.cardW * PX - 2 * e, fh = s.cardH * PX - 2 * e, wd = state.border.width, shape = state.paper.shape;
-  const draw = (sh, W) => memo(borderCache, JSON.stringify([spec, state.border.palette, sh, W, fh, u, wd]), () => borderSVG(spec, pal, sh, W, fh, u, wd));
+  const draw = (sh, W) => memo(borderCache, JSON.stringify([spec, palKey(), sh, W, fh, u, wd]), () => borderSVG(spec, pal, sh, W, fh, u, wd));
   if (single(s)) {
     // one frame round the whole card; the columns sit inside it, split by a narrow band, a line, or a gap
     const o = draw('square', fw), div = Border.dividerSVG(spec, pal, state.border.divider, u, wd), y = o.inset, h = fh - 2 * o.inset - o.bottom;
@@ -352,7 +372,7 @@ function blockHTML(b, pal) {
   if (b.type === 'prayer') {
     const sp = Latin.splitInitial(b.text);
     if (sp) {
-      const dc = memo(dcCache, [sp.cap, T.dcStyle, state.border.palette, T.dcFont, b.id].join('|'), () => dropCap(sp.cap, T.dcStyle, pal, T.dcFont, hash(b.id)));
+      const dc = memo(dcCache, [sp.cap, T.dcStyle, palKey(), T.dcFont, b.id].join('|'), () => dropCap(sp.cap, T.dcStyle, pal, T.dcFont, hash(b.id)));
       return wrap(`${dc}<span class="fw">${Latin.esc(sp.word)}</span>${Latin.inline(sp.rest, o)}`);
     }
   }
@@ -540,7 +560,7 @@ function imgSrc(b) {
   const im = images[b.img];
   if (!im) return '';
   if (b.style === 'original') return im.src;
-  const ink = PALETTES[state.border.palette].ink, key = b.img + b.style + ink;
+  const ink = palOf().ink, key = b.img + b.style + ink;
   if (processed.has(key)) return processed.get(key) || im.src;
   processed.set(key, null);
   treat(im.src, b.style, ink).then(url => { processed.set(key, url); schedule(); }).catch(() => processed.delete(key));
@@ -719,17 +739,18 @@ function buildControls() {
   $('#paperSw').innerHTML = PAPER_COLORS.map(([n, c]) => `<label title="${n}"><input type="radio" name="paper.color" value="${c}" aria-label="${n}"><span style="background:${c}"></span></label>`).join('') +
     `<input type="color" class="custom" data-k="paper.color" title="Another paper colour" aria-label="Another paper colour">`;
   $('#shapeSw').innerHTML = SHAPES.map(([v, n]) => `<label><input type="radio" name="paper.shape" value="${v}"><span>${shapeIcon(v)}${n}</span></label>`).join('');
-  $('#palSw').innerHTML = Object.entries(PALETTES).map(([k, p]) => `<label><input type="radio" name="border.palette" value="${k}"><span>${p.name}<i>${[p.rubric, ...p.colors.slice(0, 4)].map(c => `<b style="background:${c}"></b>`).join('')}</i></span></label>`).join('');
+  $('#redSw').innerHTML = REDS.map(([n, c]) => `<label title="${n}"><input type="radio" name="type.red" value="${c}" aria-label="${n}"><span style="background:${c}"></span></label>`).join('');
   $('#frameSw').innerHTML = FRAMES.map(([v, n]) => `<label><input type="radio" name="frame" value="${v}"><span>${n}</span></label>`).join('');
   const opts = TYPES.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
   $('#bbType').innerHTML = opts;
   $('#bbAdd').innerHTML = `<option value="">Add below…</option>${opts}<option value="image">Image…</option>`;
 }
 function dcTiles() {
-  const pal = PALETTES[state.border.palette];
+  const pal = palOf();
   $('#dcSw').innerHTML = DC_STYLES.map(([v, n]) => `<label title="${n}"><input type="radio" name="type.dcStyle" value="${v}" aria-label="${n} initials"><span>${dropCap('D', v, pal, state.type.dcFont, 5)}</span></label>`).join('');
 }
 function syncControls() {
+  $('#palSw').innerHTML = palTiles('border.palette');
   side.querySelectorAll('[data-k]').forEach(el => { const v = getK(state, el.dataset.k); if (el.type === 'checkbox') el.checked = v; else el.value = v; });
   side.querySelectorAll('input[type=radio]').forEach(el => { el.checked = String(getK(state, el.name)) === el.value; });
   $('#dividerField').hidden = state.border.center !== 'single';
@@ -800,7 +821,7 @@ function onControl(e) {
   setK(state, k, el.type === 'checkbox' ? el.checked : el.type === 'range' || el.type === 'number' ? +el.value : el.value);
   if (SIZE_KEYS.includes(k)) resized();
   if (k === 'border.richness' && state.border.origin === 'generated') state.border.spec = genBorder(state.border.seed, state.border.richness);
-  if (k === 'border.palette' || k === 'type.dcFont') { dcTiles(); syncControls(); }
+  if (k === 'border.palette' || k === 'type.dcFont' || k === 'type.red') { dcTiles(); syncControls(); }
   if (k === 'paper.color' || k === 'border.center') syncControls();
   outputs();
   schedule();

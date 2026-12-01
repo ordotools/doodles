@@ -14,7 +14,7 @@ function dMeasure(s) {
 function drawDesigner() {
   dRaf = 0;
   if (!dOpen) return;
-  const s = dSheet(), face = faceSVG(s, state.border.spec, PALETTES[state.border.palette]);
+  const s = dSheet(), face = faceSVG(s, state.border.spec, palOf());
   const arches = face.single ? face.boxes.map(b => `<g transform="translate(${f2(b.x)} ${f2(b.y)})">${b.svg}</g>`).join('') : '';
   dFace = face.svg + arches; dFaceW = face.W; dFaceH = face.H;
   dPaper.style.background = state.paper.color;
@@ -179,9 +179,9 @@ const PIECE_NAMES = { boss: 'Boss', rosette: 'Rosette', medallion: 'Medallion', 
 
 // a band drawn as a short strip: the top edge of a small square border, cropped
 function dStrip(band, vb, wpx, hpx) {
-  const pal = PALETTES[state.border.palette], fx = state.border.spec.fx;
+  const pal = palOf(), fx = state.border.spec.fx;
   const sp = Border.cleanSpec({ fx: { ...fx, wobble: 0, grain: 0 }, corner: 'none', bands: [{ ...band, w: Border.SCALE.bands[5] }] });
-  return svgImg(memo(dPreviews, JSON.stringify([sp, state.border.palette]), () => Border.borderSVG(sp, pal, 'square', 400, 300, 200, 1).svg), wpx, hpx, vb);
+  return svgImg(memo(dPreviews, JSON.stringify([sp, palKey()]), () => Border.borderSVG(sp, pal, 'square', 400, 300, 200, 1).svg), wpx, hpx, vb);
 }
 const esc = Latin.esc;
 const dTiles = (sp, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label, inner = '']) =>
@@ -189,7 +189,7 @@ const dTiles = (sp, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.
 const dLocalTiles = (name, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label]) =>
   `<label><input type="radio" name="${name}" value="${v}"${v === cur ? ' checked' : ''}><span>${esc(label)}</span></label>`).join('') + '</div>';
 function dSwatches(label, sp, cur, none) {
-  const pal = PALETTES[state.border.palette], fill = k => (k < 0 ? 'repeating-linear-gradient(45deg,#fff 0 3px,#c9cdc6 3px 5px)' : k === 9 ? state.paper.color : Border.col(pal, k));
+  const pal = palOf(), fill = k => (k < 0 ? 'repeating-linear-gradient(45deg,#fff 0 3px,#c9cdc6 3px 5px)' : k === 9 ? state.paper.color : Border.col(pal, k));
   return `<div class="field"><span class="lbl">${label}</span><div class="swatches dsw">` + [...(none ? [-1] : []), 0, 1, 2, 3, 4, 5, 9].map(k =>
     `<label title="${SLOT_NAMES[k]}"><input type="radio" name="${sp}" data-sp="${sp}" data-num value="${k}"${k === cur ? ' checked' : ''} aria-label="${label}: ${SLOT_NAMES[k]}"><span style="background:${fill(k)}"></span></label>`).join('') + '</div></div>';
 }
@@ -200,7 +200,7 @@ const elTiles = (sp, band) => dTiles(sp, band.el, Border.ELEMENTS.map(el => [el,
 
 function dBuildControls() {
   dDirty = false;
-  const sp = state.border.spec, pal = PALETTES[state.border.palette], n = sp.bands.length;
+  const sp = state.border.spec, pal = palOf(), n = sp.bands.length;
   dBand = Math.min(dBand, n - 1);
   const b = sp.bands[dBand], P = `bands.${dBand}.`, path = Border.PATH_ELEMENTS.includes(b.el);
   const list = sp.bands.map((x, i) => `<div class="dband"><label><input type="radio" name="dband" value="${i}"${i === dBand ? ' checked' : ''} aria-label="Band ${i + 1}, ${EL_NAMES[x.el]}"><span>${dStrip(x, '60 5 93 14', 186, 28)}</span></label>` +
@@ -215,7 +215,7 @@ function dBuildControls() {
       (b.curve !== 'straight' ? dSlider('Waves', P + 'period', b.period, -8, -1.5, 0.1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
     (['scroll', 'dots', 'beads'].includes(b.el) ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
-  const colours = `<div class="tiles pal">` + Object.entries(PALETTES).map(([k, p]) => `<label><input type="radio" name="dpalette" value="${k}"${k === state.border.palette ? ' checked' : ''}><span>${p.name}<i>${[p.rubric, ...p.colors.slice(0, 4)].map(c => `<b style="background:${c}"></b>`).join('')}</i></span></label>`).join('') + '</div>' +
+  const colours = `<div class="tiles pal">${palTiles('dpalette')}</div>` +
     `<button class="wide" data-act="comp">Complementary colour for this band</button>`;
   const fx = [['Outlines', 'keyline', ['None', 'Strong']], ['Light and shade', 'shade', ['Flat', 'Modelled']], ['Shadow', 'shadow', ['None', 'Deep']], ['Hand wobble', 'wobble', ['None', 'Loose']], ['Grain', 'grain', ['None', 'Heavy']]]
     .map(([l, k, e]) => dSlider(l, 'fx.' + k, sp.fx[k], 0, 1, 0.01, e)).join('');
@@ -288,7 +288,7 @@ dctl.addEventListener('click', e => {
   if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; [bs[i], bs[j]] = [bs[j], bs[i]]; dBand = j; }
   else if (a === 'add') { bs.splice(dBand + 1, 0, structuredClone(bs[dBand])); dBand++; }
   else if (a === 'remove') { bs.splice(dBand, 1); dBand = Math.max(0, dBand - 1); }
-  else if (a === 'comp') { const b = bs[dBand]; b.fg = Border.complement(PALETTES[state.border.palette], b.bg >= 0 ? b.bg : b.fg); }
+  else if (a === 'comp') { const b = bs[dBand]; b.fg = Border.complement(palOf(), b.bg >= 0 ? b.bg : b.fg); }
   else if (a === 'addp') sp.pieces.push({ kind: dAddKind, at: dAddAt, size: 0.8, rot: 0 });
   else if (a === 'rmp') sp.pieces.splice(i, 1);
   else return;
