@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scripture Search</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>">
+    
+    <!-- Styles -->
+    
+    <!-- External Dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/lz-string@1.4.4/libs/lz-string.min.js"></script>
+  <script type="module" crossorigin src="./assets/main-Bk65umbG.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/vendor-2mte_ggP.js">
+  <link rel="modulepreload" crossorigin href="./assets/search-CddrA9-2.js">
+  <link rel="modulepreload" crossorigin href="./assets/filters-CBIsGKZi.js">
+  <link rel="modulepreload" crossorigin href="./assets/ui-R8c-KQSu.js">
+  <link rel="stylesheet" crossorigin href="./assets/main-CMRlCosP.css">
+</head>
+<body>
+
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Search Container -->
+        <div id="searchContainer">
+            <div class="search-container">
+                <h1>Scripture Search</h1>
+                <p class="text-muted">Search through the Douay-Rheims Bible</p>
+                
+                <!-- Search Input -->
+                <div class="search-box">
+                    <div class="search-input-container">
+                        <input 
+                            type="text" 
+                            id="searchInput" 
+                            class="search-input" 
+                            placeholder="Search for verses, words, or phrases..."
+                            autocomplete="off"
+                        >
+                        <div class="search-icon clear" title="Clear search" style="display: none;">✕</div>
+                    </div>
+                    
+                    <!-- Filter Toggle Button - Hidden for now -->
+                    <button id="filterToggle" class="filter-toggle-btn" title="Show/Hide filters" style="display: none;">
+                        <span>⚙️ Filters</span>
+                    </button>
+                    
+                    <!-- Loading Indicator -->
+                    <div class="loading-indicator">
+                        <div class="spinner"></div>
+                    </div>
+                    
+
+                </div>
+                
+                <!-- Search Filters - Hidden by default to match image -->
+                <div class="search-filters glass" style="display: none;">
+                    <div class="filter-group">
+                        <label for="testamentFilter">Testament:</label>
+                        <select id="testamentFilter" class="filter-select">
+                            <option value="">All Testaments</option>
+                            <option value="old">Old Testament</option>
+                            <option value="new">New Testament</option>
+                        </select>
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label for="bookFilter">Book:</label>
+                        <select id="bookFilter" class="filter-select">
+                            <option value="">All Books</option>
+                        </select>
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label for="chapterFilter">Chapter:</label>
+                        <select id="chapterFilter" class="filter-select">
+                            <option value="">Select Book First</option>
+                        </select>
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label for="verseFilter">Verse:</label>
+                        <select id="verseFilter" class="filter-select">
+                            <option value="">Select Chapter First</option>
+                        </select>
+                    </div>
+                    
+                    <button id="clearFiltersBtn" class="clear-filters-btn">Clear Filters</button>
+                </div>
+            </div>
+        </div>
+        
+
+        
+        <!-- Results Container -->
+        <div id="resultsContainer" class="results-container" style="display: none;">
+            <!-- Results will be populated by JavaScript -->
+        </div>
+        
+        <!-- Context Container -->
+        <div id="contextContainer" class="context-container" style="display: none;">
+            <!-- Context will be populated by JavaScript -->
+        </div>
+    </div>
+
+    <!-- Main Application Script -->
+</body>
+</html>

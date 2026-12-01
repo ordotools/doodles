@@ -1,6 +1,7 @@
 # destination	source under ~/github	watch	skip
 # Sites
 ordo-calendar/	ordotools_frontend	-	*.md LICENSE
+scripture/	ss-online/dist	ss-online/src	*.map search-index-compressed.json
 ledgerline/index.html	Ledgerline/app/index.html	Ledgerline/app/src	-
 # Rubrics for the MC
 files/rubrics-holy-week-solemn.pdf	rubrics/holyweek-solemn/main.pdf	-	-
