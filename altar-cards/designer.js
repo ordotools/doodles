@@ -204,6 +204,22 @@ const dSlider = (label, sp, v, lo, hi, step, ends, neg) =>
 const dSection = (name, body) => `<details data-sec="${name}"${dOpenSecs.has(name) ? ' open' : ''}><summary>${name}</summary>${body}</details>`;
 const elTiles = (sp, band, els = Border.ELEMENTS) => dTiles(sp, band.el, els.map(el => [el, EL_NAMES[el], dStrip({ ...band, el, curve: band.curve === 'swag' && el !== 'rope' ? 'straight' : band.curve }, '60 3 48 18', 64, 24)]), 'els');
 
+// a band turned into a ready-made Shapes band: its shapes and links change, its colours and width stay
+function presetBand(b, p) {
+  const o = { ...b, el: 'shapes', ...structuredClone(p.band) };
+  if (!p.band.shape2) delete o.shape2;
+  return o;
+}
+// a Shapes band's own controls: each shape's kind, size, detail and (for shapes with a top) direction, then the links
+function shapeControls(b, P) {
+  if (b.el !== 'shapes') return '';
+  const kinds = Object.keys(Border.SHAPES).map(k => [k, Border.SHAPE_NAMES[k], dPieceThumb(k)]);
+  const fields = (key, x) => dSlider('Size', P + key + '.size', x.size, 0.3, 1, 0.01, ['Small', 'Full']) + dSlider('Detail', P + key + '.level', x.level, 1, 3, 1, ['Plain', 'Rich']) +
+    (Border.SHAPES[x.kind].turns ? `<div class="field"><span class="lbl">Direction</span>${dTiles(P + key + '.turn', x.turn, [['text', 'Base to the text'], ['out', 'Base outward'], ['upright', 'Upright'], ['alt', 'Every other turned']], 'two')}</div>` : '');
+  return `<div class="field"><span class="lbl">First shape</span>${dTiles(P + 'shape.kind', b.shape.kind, kinds, 'shapes')}</div>` + fields('shape', b.shape) +
+    `<div class="field"><span class="lbl">Second shape</span>${dLocalTiles('dshape2', b.shape2 ? b.shape2.kind : 'none', [['none', 'None'], ...kinds], 'shapes')}</div>` + (b.shape2 ? fields('shape2', b.shape2) : '') +
+    `<div class="field"><span class="lbl">Links</span>${dTiles(P + 'links', b.links, [['none', 'None'], ['line', 'Line'], ['diagonal', 'Diagonals'], ['zigzag', 'Zigzag']], 'two')}</div>`;
+}
 function dBuildControls() {
   dDirty = false;
   const sp = state.border.spec, pal = palOf(), n = sp.bands.length;
@@ -214,13 +230,16 @@ function dBuildControls() {
   const bands = `<p class="note">Outside edge at the top, inside edge at the bottom.</p><div class="dbands">${list}</div>` +
     `<div class="dpair"><button data-act="add"${n >= 6 ? ' disabled' : ''}>Add a band</button><button data-act="remove"${n <= 1 ? ' disabled' : ''}>Remove</button></div>` +
     `<div class="field"><span class="lbl">Pattern</span>${elTiles(P + 'el', b)}</div>` +
+    `<div class="field"><span class="lbl">Shape patterns</span>${dLocalTiles('dpreset', null, Border.SHAPE_BANDS.map(p => [p.id, p.name, dStrip(presetBand(b, p), '60 3 48 18', 64, 24)]), 'els')}</div>` +
     dSlider('Width', P + 'w', Border.SCALE.bands.indexOf(b.w), 0, 6, 1, ['Narrow', 'Wide']) +
-    dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches('Main', P + 'fg', b.fg) + dSwatches('Second', P + 'fg2', b.fg2) +
+    shapeControls(b, P) +
+    dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches(b.el === 'shapes' ? 'First shape' : 'Main', P + 'fg', b.fg) + dSwatches(b.shape2 ? 'Second shape' : 'Second', P + 'fg2', b.fg2) +
+    (b.el === 'shapes' && b.links !== 'none' ? dSwatches('Links', P + 'link', b.link) : '') +
     `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
     (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ['swag', 'Swag']], 'three')}</div>` +
       (b.curve !== 'straight' ? dSlider('Waves', P + 'period', b.period, -8, -1.5, 0.1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
-    (['scroll', 'dots', 'beads'].includes(b.el) ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
+    (['scroll', 'dots', 'beads', 'shapes'].includes(b.el) ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
   const colours = `<div class="tiles pal">${palTiles('dpalette')}</div>` +
     `<button class="wide" data-act="comp">Complementary colour for this band</button>`;
   const fx = [['Outlines', 'keyline', ['None', 'Strong']], ['Light and shade', 'shade', ['Flat', 'Modelled']], ['Shadow', 'shadow', ['None', 'Deep']], ['Hand wobble', 'wobble', ['None', 'Loose']], ['Grain', 'grain', ['None', 'Heavy']]]
@@ -293,6 +312,12 @@ dctl.addEventListener('change', e => {
   if (el.name === 'dpkind') { dAddKind = el.value; return; }
   if (el.name === 'dpat') { dAddAt = el.value; return; }
   if (el.name === 'dpalette') { applyPalette(el.value); commit(); dcTiles(); syncControls(); redrawDesigner(true); return; }
+  if (el.name === 'dpreset') { sp.bands[dBand] = presetBand(sp.bands[dBand], Border.SHAPE_BANDS.find(p => p.id === el.value)); dTouched(); dDone(); return; }
+  if (el.name === 'dshape2') {
+    const b = sp.bands[dBand];
+    if (el.value === 'none') delete b.shape2; else b.shape2 = { ...(b.shape2 || { size: 0.4, level: 1, turn: 'text' }), kind: el.value };
+    dTouched(); dDone(); return;
+  }
   if (el.dataset.act === 'frieze') { sp.frieze = el.checked ? { el: 'rosette', bg: 3, fg: 2, fg2: 4 } : null; dTouched(); dDone(); return; }
   if (!el.dataset.sp) return;
   if (el.type !== 'range') setK(sp, el.dataset.sp, el.dataset.num != null ? +el.value : el.value);

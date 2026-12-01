@@ -601,6 +601,18 @@
       },
     };
   }
+  // Ready-made Shapes bands, offered as tiles in the band's pattern picker. They set the shapes and links, never colours.
+  const sh = (kind, size, o = {}) => ({ kind, size, level: 1, turn: 'text', ...o });
+  const SHAPE_BANDS = [
+    ['circles', 'Circles', sh('circle', 0.7)],
+    ['diamond-dot', 'Diamond and dot', sh('diamond', 0.9), sh('circle', 0.35)],
+    ['fleur-turned', 'Fleurs turned', sh('fleur', 0.9, { turn: 'alt' })],
+    ['diamond-lattice', 'Diamond lattice', sh('diamond', 0.7), null, 'diagonal'],
+    ['quatrefoil-lattice', 'Quatrefoil lattice', sh('quatrefoil', 0.85, { level: 2 }), sh('circle', 0.3), 'diagonal'],
+    ['star-line', 'Stars on a line', sh('star6', 0.75), null, 'line'],
+    ['fleur-cross', 'Fleur and cross', sh('fleur', 0.9), sh('cross', 0.45), 'zigzag'],
+    ['cross-dot', 'Cross and dot', sh('cross', 0.6), sh('circle', 0.3), 'line'],
+  ].map(([id, name, shape, shape2, links = 'none']) => ({ id, name, band: { shape, ...(shape2 ? { shape2 } : {}), links, density: 0.5 } }));
   const tileOf = b => (b.el === 'shapes' ? shapeBand(b) : MOTIFS[b.el] || MOTIFS.plain);
 
   // ---------- Border generator ----------
@@ -865,7 +877,7 @@
     };
   }
 
-  const API = { linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

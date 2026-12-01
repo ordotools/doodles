@@ -487,4 +487,12 @@ assert.notStrictEqual(B.linkPath('zigzag', 40, 20, 0), B.linkPath('zigzag', 40, 
 const lk = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', w: 0.05, links: 'diagonal' }] });
 const svgL = B.borderSVG(lk, pal, 'square', 700, 900, 300).svg, svgN = B.borderSVG({ ...lk, bands: [{ ...lk.bands[0], links: 'none' }] }, pal, 'square', 700, 900, 300).svg;
 assert.ok(svgL.includes(`stroke="${B.col(pal, 5)}"`) && svgL.length > svgN.length, 'links drawn in gold');
+// ready-made shape patterns: eight, unique, already clean, and they draw
+assert.strictEqual(B.SHAPE_BANDS.length, 8);
+assert.strictEqual(new Set(B.SHAPE_BANDS.map(p => p.id)).size, 8);
+for (const p of B.SHAPE_BANDS) {
+  const sp = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', ...p.band }] }), b = sp.bands[0];
+  for (const k of Object.keys(p.band)) assert.deepStrictEqual(b[k], p.band[k], p.id + ' is clean');
+  assert.ok(B.borderSVG(sp, pal, 'round', 700, 900, 300).svg.length > 0);
+}
 console.log('ok');
