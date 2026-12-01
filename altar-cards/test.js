@@ -276,4 +276,32 @@ assert.deepStrictEqual([withCustom.palette, withCustom.custom], ['custom', cp]);
 assert.deepStrictEqual(B.cleanSpec(withCustom), withCustom, 'idempotent');
 assert.strictEqual(B.cleanSpec({ palette: 'custom', custom: { colors: [] } }).palette, 'chromolith');
 assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field unless custom');
+
+// ---------- symmetry part 1: shapes and pieces ----------
+// Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work. Bands-only output must never change.
+const GOLD_BANDS = [["b:gilt-plait","square",3371278069],["b:gilt-plait","round",1218027739],["b:rope-swag","square",2603032272],["b:rope-swag","round",1202583921],["b:scrolling-vine","square",3143551526],["b:scrolling-vine","round",2093074324],["b:simple-rule","square",3987710725],["b:simple-rule","round",3960290461],["g:0","square",836477602],["g:0","round",2654964346],["g:1","square",3087756871],["g:1","round",3721729983],["g:2","square",1701030633],["g:2","round",1070341531],["g:3","square",1145988636],["g:3","round",146637610],["g:4","square",4169492442],["g:4","round",3788668514],["g:5","square",297356205],["g:5","round",1936883919]];
+const GOLD_PIECES = [["B:rope-swag","square",3886037704],["B:rope-swag","round",456863986],["B:scrolling-vine","square",3249229425],["B:scrolling-vine","round",3596904001],["P","square",2498461802],["P","round",3456129973]];
+const goldSpec = name => {
+  const [k, v] = name.split(':');
+  if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
+  if (k === 'g') return { ...B.genBorder(+v, 0.8, pal), corner: 'block' };
+  if (k === 'B') return B.BUILTIN.find(e => e.id === v).spec;
+  return B.cleanSpec({ ...ds, pieces: [{ kind: 'medallion', at: 'top', size: 1, rot: 45 }, { kind: 'boss', at: 'sides', size: 1, rot: 0 }] });
+};
+const goldSVG = (name, shape, top) => { const o = B.borderSVG(goldSpec(name), pal, shape, 700, 900, 300, 1); return top ? o.svg + (o.top || '') : o.svg; };
+GOLD_BANDS.forEach(([name, shape, h]) => assert.strictEqual(A.hash(goldSVG(name, shape)), h, 'unchanged: ' + name + ' ' + shape));
+// shape library: every outline fits the unit circle, studs sit inside, complexity adds layers
+const names = ['circle', 'square', 'diamond', 'triangle', 'hexagon', 'star5', 'star6', 'star8', 'cross', 'quatrefoil', 'fleur'];
+assert.deepStrictEqual(Object.keys(B.SHAPES), names);
+assert.deepStrictEqual(names.filter(k => B.SHAPES[k].turns), ['triangle', 'star5', 'fleur']);
+assert.deepStrictEqual(Object.keys(B.SHAPE_NAMES), names);
+for (const k of names) {
+  const nums = B.SHAPES[k].d.match(/-?\d*\.?\d+/g).map(Number); // A-arc flags are 0/1, inside the circle anyway
+  assert.ok(nums.every(v => Math.abs(v) <= 1 + 1e-9), k + ' fits the unit circle');
+  assert.ok(B.SHAPES[k].studs.every(([x, y]) => Math.hypot(x, y) < 1), k + ' studs inside');
+  const Q = B.painter({ fx: ds.fx, u: 300, ink: '#2a2521', idp: 't' }), c = { fg: '#3d7a56', fg2: '#dc7444', bg: '#4c8aa3', gold: '#c4963e' };
+  const n = l => (B.shapeSVG(k, 20, { level: l }, c, Q).match(/<path/g) || []).length;
+  assert.ok(n(1) < n(2) && n(2) < n(3), k + ' complexity adds layers');
+  assert.strictEqual(B.shapeSVG(k, 20, { level: 2 }, c, Q), B.shapeSVG(k, 20, { level: 2 }, c, Q));
+}
 console.log('ok');

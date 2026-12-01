@@ -294,8 +294,10 @@
   const pathBand = (b, shape, W, H, c, w, colors, Q) => sides(shape, W, H, c).map(side => pathOne(b, side, w, colors, Q)).join('');
 
   // ---------- Placed pieces and corner pieces, centred at (0, 0) with radius r ----------
-  function pieceSVG(kind, r, colors, fx, idp = 'b0', u = 480) {
-    const Q = painter({ fx, u, ink: colors.ink || '#2a2521', idp }), gold = colors.gold || '#c4963e', C = (rr, fill, o, x = 0, y = 0) => Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rr)}" ${a}/>`, fill, o);
+  function pieceSVG(kind, r, colors, fx, idp = 'b0', u = 480, opts = {}) {
+    const Q = painter({ fx, u, ink: colors.ink || '#2a2521', idp });
+    if (SHAPES[kind]) return shapeSVG(kind, r, opts, colors, Q);
+    const gold = colors.gold || '#c4963e', C = (rr, fill, o, x = 0, y = 0) => Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rr)}" ${a}/>`, fill, o);
     if (kind === 'rosette') return MOTIFS.rosette.draw(0, r / 0.42, colors, 0, Q);
     if (kind === 'medallion') {
       const t = 0.26 * r, l = 0.55 * r;
@@ -308,6 +310,52 @@
         Q.paint(a => `<rect x="${f(-w * 0.8)}" y="${f(-h * 0.66)}" width="${f(1.6 * w)}" height="${f(1.32 * h)}" rx="${f(0.18 * r)}" ${a}/>`, colors.fg);
     }
     return C(r, gold, shine) + C(0.74 * r, colors.fg2, shine) + (fx.shade > 0 ? '' : C(0.2 * r, '#fff', {}, -0.25 * r, -0.25 * r)); // boss: a dome in a gilt rim
+  }
+  // ---------- The shape library: unit outlines (fit the unit circle, up is -y), drawn in layers by complexity ----------
+  const ngon = (n, r1, a0 = -90) => { const m = r1 ? 2 * n : n, p = []; for (let i = 0; i < m; i++) { const r = r1 && i % 2 ? r1 : 1, a = (a0 + 360 * i / m) * Math.PI / 180; p.push(`${f(r * Math.cos(a))},${f(r * Math.sin(a))}`); } return 'M' + p.join('L') + 'Z'; };
+  const tips = (n, k, a0 = -90) => Array.from({ length: n }, (_, i) => { const a = (a0 + 360 * i / n) * Math.PI / 180; return [k * Math.cos(a), k * Math.sin(a)]; });
+  const SHAPES = {
+    circle: { d: 'M-1,0A1,1 0 1 0 1,0A1,1 0 1 0 -1,0Z', studs: tips(4, 0.64), turns: false },
+    square: { d: 'M-.7,-.7H.7V.7H-.7Z', studs: tips(4, 0.64, -45), turns: false },
+    diamond: { d: 'M-1,0L0,-1L1,0L0,1Z', studs: tips(4, 0.6, 0), turns: false }, // the across axis comes from aspect
+    triangle: { d: ngon(3, 0), studs: tips(3, 0.5), turns: true },
+    hexagon: { d: ngon(6, 0, 0), studs: tips(6, 0.64, 0), turns: false },
+    star5: { d: ngon(5, 0.45), studs: tips(5, 0.64), turns: true },
+    star6: { d: ngon(6, 0.55), studs: tips(6, 0.64), turns: false },
+    star8: { d: ngon(8, 0.6), studs: tips(8, 0.64), turns: false },
+    cross: { d: 'M-.28,-1H.28V-.28H1V.28H.28V1H-.28V.28H-1V-.28H-.28Z', studs: tips(4, 0.64), turns: false },
+    // one outline: four lobes of radius .52 centred .45 out, meeting at (±.516, ±.516)
+    quatrefoil: { d: 'M-.516,-.516A.52,.52 0 1 1 .516,-.516A.52,.52 0 1 1 .516,.516A.52,.52 0 1 1 -.516,.516A.52,.52 0 1 1 -.516,-.516Z', studs: tips(4, 0.45), turns: false },
+    fleur: { d: 'M0,-1C.32,-.62 .3,-.2 0,.12C-.3,-.2 -.32,-.62 0,-1Z' +
+      'M.1,.08C.3,-.45 .95,-.5 .92,0C.9,.28 .62,.3 .55,.12C.66,.12 .72,.02 .64,-.08C.48,-.2 .28,-.02 .18,.2Z' +
+      'M-.1,.08C-.3,-.45 -.95,-.5 -.92,0C-.9,.28 -.62,.3 -.55,.12C-.66,.12 -.72,.02 -.64,-.08C-.48,-.2 -.28,-.02 -.18,.2Z' +
+      'M-.46,.1H.46V.27H-.46Z' +
+      'M-.16,.27H.16L.1,.55C.14,.72 .3,.82 .42,.9H-.42C-.3,.82 -.14,.72 -.1,.55Z', studs: [[0, -0.62], [0.72, -0.12], [-0.72, -0.12]], turns: true },
+  };
+  const SHAPE_NAMES = { circle: 'Circle', square: 'Square', diamond: 'Diamond', triangle: 'Triangle', hexagon: 'Hexagon', star5: 'Five-point star', star6: 'Six-point star', star8: 'Eight-point star', cross: 'Cross', quatrefoil: 'Quatrefoil', fleur: 'Fleur-de-lis' };
+  const PIECE_LABELS = { boss: 'Boss', rosette: 'Rosette', medallion: 'Medallion', cartouche: 'Cartouche', ...SHAPE_NAMES };
+  // Scale an absolute path (M L H V C A Z) by sx, sy, so keylines keep their width.
+  function scalePath(d, sx, sy) {
+    return d.replace(/([MLHVCAZ])([^MLHVCAZ]*)/g, (m, c, args) => {
+      const n = (args.match(/-?\d*\.?\d+/g) || []).map(Number);
+      if (c === 'H') return 'H' + f(n[0] * sx);
+      if (c === 'V') return 'V' + f(n[0] * sy);
+      if (c === 'A') { const o = []; for (let i = 0; i < n.length; i += 7) o.push(`${f(n[i] * sx)},${f(n[i + 1] * sy)} ${n[i + 2]} ${n[i + 3]} ${n[i + 4]} ${f(n[i + 5] * sx)},${f(n[i + 6] * sy)}`); return 'A' + o.join(' '); }
+      const o = []; for (let i = 0; i + 1 < n.length; i += 2) o.push(`${f(n[i] * sx)},${f(n[i + 1] * sy)}`);
+      return c + o.join(' ');
+    });
+  }
+  // Level 1: a gilt rim round a coloured shape; 2 adds an inner shape and a centre; 3 adds studs and a small heart.
+  function shapeSVG(kind, r, { level = 2, aspect = 1 } = {}, colors, Q) {
+    const S = SHAPES[kind] || SHAPES.circle, gold = colors.gold || '#c4963e';
+    const layer = (k, fill) => Q.paint(a => `<path d="${scalePath(S.d, r * k, r * k * aspect)}" ${a}/>`, fill, shine);
+    const dot = (x, y, rr) => Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rr)}" ${a}/>`, gold, shine);
+    let s = layer(1, gold) + layer(0.78, colors.fg);
+    if (level >= 2) s += layer(0.5, colors.fg2);
+    if (level >= 3) s += layer(0.28, colors.fg);
+    if (level >= 2) s += dot(0, 0, 0.2 * r * Math.min(1, aspect) * (level >= 3 ? 0.6 : 1));
+    if (level >= 3) s += S.studs.map(([x, y]) => dot(x * r, y * r * aspect, 0.09 * r)).join('');
+    return s;
   }
   const bandsInset = (spec, u, width) => SCALE.margin * u + spec.bands.reduce((a, b) => a + b.w * u * width, 0);
   // Pieces sit on the border's midline, at most as wide as the border, so they never reach the text.
@@ -585,7 +633,7 @@
     };
   }
 
-  const API = { BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
