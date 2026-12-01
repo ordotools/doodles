@@ -147,6 +147,18 @@ assert.ok(dots(1) > dots(0.5) && dots(0.5) > dots(0), 'density spaces dots');
 const wide = B.cleanSpec({ ...ds, bands: Array(6).fill({ ...ds.bands[0], w: 0.09 }) });
 assert.ok(wide.bands.reduce((a, b) => a + b.w, 0) <= 0.2 + 1e-9, 'band widths capped');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(wide))), wide);
+// one scale: each step √2 times the last; bands sit on steps, wherever they come from
+const S = B.SCALE;
+S.steps.slice(1).forEach((s, i) => assert.ok(Math.abs(s / S.steps[i] - Math.SQRT2) < 1e-12));
+const one = w => B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], w }] }).bands[0].w;
+assert.strictEqual(one(0.03), S.bands[3]);
+assert.strictEqual(one(0.013), S.bands[0]);
+assert.strictEqual(one(0.2), S.bands[6]);
+const snapped = B.cleanSpec({ ...ds, bands: [0.015, 0.03, 0.07].map(w => ({ ...ds.bands[0], w })) });
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(snapped))), snapped);
+for (let seed = 0; seed < 60; seed++) assert.ok(B.genBorder(seed, seed / 59).bands.every(b => S.bands.includes(b.w)), 'generator on the scale');
+assert.ok(B.BUILTIN.every(e => e.spec.bands.every(b => S.bands.includes(b.w))));
+assert.ok(wide.bands.every(b => S.bands.includes(b.w)), 'capping steps bands down');
 // shape count is what makes a border slow to draw: the vine's curls are one outline each, not a stroke per segment
 const vine = B.borderSVG(B.cleanSpec({ ...on, corner: 'none', bands: [{ ...ds.bands[0], el: 'scroll', w: 0.05 }] }), pal, 'square', 1200, 912, 480).svg;
 assert.ok((vine.match(/<(path|circle|rect|ellipse)\b/g) || []).length < 6000, 'vine stays under 6000 shapes');
