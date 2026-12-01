@@ -175,7 +175,13 @@ const dctl = $('#dcontrols'), dPreviews = new Map(), dOpenSecs = new Set(['Bands
 let dAddKind = 'boss', dAddAt = 'sides';
 const EL_NAMES = { plain: 'Plain', dots: 'Dots', beads: 'Beads', florets: 'Florets', rosette: 'Rosettes', meander: 'Key', chevron: 'Chevrons', twist: 'Twist', vine: 'Sprig', laurel: 'Laurel', checker: 'Checks', scallop: 'Scallops', rope: 'Rope', plait: 'Plait', scroll: 'Vine' };
 const SLOT_NAMES = { '-1': 'None', 0: 'Main colour', 1: 'Second colour', 2: 'Accent', 3: 'Dark', 4: 'Light', 5: 'Gold', 9: 'Paper' };
-const PIECE_NAMES = { boss: 'Boss', rosette: 'Rosette', medallion: 'Medallion', cartouche: 'Cartouche' }, PLACE_NAMES = { sides: 'Sides', top: 'Top', bottom: 'Bottom' };
+const PLACE_NAMES = { sides: 'Sides', top: 'Top', bottom: 'Bottom' };
+// a piece drawn small, in the widest band's colours, for the tiles
+function dPieceThumb(kind) {
+  const pal = palOf(), sp = state.border.spec, b = sp.bands.reduce((a, x) => (x.w > a.w ? x : a)), fx = { ...sp.fx, wobble: 0, grain: 0 };
+  const c = { fg: Border.col(pal, b.fg), fg2: Border.col(pal, b.fg2), ink: pal.ink, gold: pal.gold };
+  return svgImg(memo(dPreviews, JSON.stringify(['pc', kind, c, fx]), () => Border.pieceSVG(kind, 11, c, fx, 'p', 160, { level: 2, aspect: kind === 'diamond' ? 0.6 : 1 })), 26, 26, '-13 -13 26 26');
+}
 
 // a band drawn as a short strip: the top edge of a small square border, cropped
 function dStrip(band, vb, wpx, hpx) {
@@ -186,8 +192,8 @@ function dStrip(band, vb, wpx, hpx) {
 const esc = Latin.esc;
 const dTiles = (sp, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label, inner = '']) =>
   `<label title="${esc(label)}"><input type="radio" name="${sp}" data-sp="${sp}" value="${v}"${v === cur ? ' checked' : ''}><span>${inner}${esc(label)}</span></label>`).join('') + '</div>';
-const dLocalTiles = (name, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label]) =>
-  `<label><input type="radio" name="${name}" value="${v}"${v === cur ? ' checked' : ''}><span>${esc(label)}</span></label>`).join('') + '</div>';
+const dLocalTiles = (name, cur, opts, cls = '') => `<div class="tiles ${cls}">` + opts.map(([v, label, inner = '']) =>
+  `<label><input type="radio" name="${name}" value="${v}"${v === cur ? ' checked' : ''}><span>${inner}${esc(label)}</span></label>`).join('') + '</div>';
 function dSwatches(label, sp, cur, none) {
   const pal = palOf(), fill = k => (k < 0 ? 'repeating-linear-gradient(45deg,#fff 0 3px,#c9cdc6 3px 5px)' : k === 9 ? state.paper.color : Border.col(pal, k));
   return `<div class="field"><span class="lbl">${label}</span><div class="swatches dsw">` + [...(none ? [-1] : []), 0, 1, 2, 3, 4, 5, 9].map(k =>
@@ -219,11 +225,25 @@ function dBuildControls() {
     `<button class="wide" data-act="comp">Complementary colour for this band</button>`;
   const fx = [['Outlines', 'keyline', ['None', 'Strong']], ['Light and shade', 'shade', ['Flat', 'Modelled']], ['Shadow', 'shadow', ['None', 'Deep']], ['Hand wobble', 'wobble', ['None', 'Loose']], ['Grain', 'grain', ['None', 'Heavy']]]
     .map(([l, k, e]) => dSlider(l, 'fx.' + k, sp.fx[k], 0, 1, 0.01, e)).join('');
-  const pieces = `<div class="field"><span class="lbl">Corners</span>${dTiles('corner', sp.corner, [['block', 'Block'], ['boss', 'Boss'], ['rosette', 'Rosette'], ['capitals', 'Capitals'], ['none', 'None']], 'five')}</div>` +
+  const shapes = Object.keys(Border.SHAPES), widest = sp.bands.reduce((a, x) => (x.w > a.w ? x : a));
+  const cornerShape = shapes.includes(sp.corner), arched = state.paper.shape !== 'square';
+  const pieces = `<div class="field"><span class="lbl">Corners</span>${dTiles('corner', sp.corner, [['block', 'Block'], ['boss', 'Boss'], ['rosette', 'Rosette'], ['capitals', 'Capitals'], ['none', 'None']], 'five')}` +
+    `${dTiles('corner', sp.corner, shapes.map(k => [k, Border.SHAPE_NAMES[k], dPieceThumb(k)]), 'shapes')}</div>` +
     (sp.corner === 'capitals' && state.paper.shape === 'square' ? '<p class="note">Capitals need an arched shape; square cards get blocks.</p>' : '') +
-    sp.pieces.map((p, i) => `<div class="dpiece"><div class="row"><b>${PIECE_NAMES[p.kind]}, ${PLACE_NAMES[p.at].toLowerCase()}</b><button data-act="rmp" data-i="${i}">Remove</button></div>` +
-      dSlider('Size', `pieces.${i}.size`, p.size, 0.3, 1, 0.01, ['Small', 'Full']) + dSlider('Turn', `pieces.${i}.rot`, p.rot, -180, 180, 15, ['−180°', '180°']) + '</div>').join('') +
-    (sp.pieces.length < 6 ? `<div class="field"><span class="lbl">Add a piece</span>${dLocalTiles('dpkind', dAddKind, Object.entries(PIECE_NAMES))}${dLocalTiles('dpat', dAddAt, Object.entries(PLACE_NAMES), 'three')}<button class="wide" data-act="addp">Add a piece</button></div>` : '');
+    (cornerShape ? `<div class="field"><span class="lbl">On</span>${dTiles('cornerOn', sp.cornerOn || 'all', [['all', 'All four'], ['top', 'Top two']], 'three')}</div>` +
+      dSlider('Size', 'cornerSize', sp.cornerSize ?? 1, 0.3, 2, 0.01, ['Small', 'Overhang']) + dSlider('Detail', 'cornerLevel', sp.cornerLevel ?? 2, 1, 3, 1, ['Plain', 'Rich']) : '') +
+    sp.pieces.map((p, i) => {
+      const P = `pieces.${i}.`, isShape = shapes.includes(p.kind), turns = !isShape || Border.SHAPES[p.kind].turns;
+      return `<div class="dpiece"><div class="row"><b>${Border.PIECE_LABELS[p.kind]}, ${PLACE_NAMES[p.at].toLowerCase()}</b><button data-act="rmp" data-i="${i}">Remove</button></div>` +
+        dSlider('Size', P + 'size', p.size, 0.3, 2, 0.01, ['Small', 'Overhang']) +
+        (p.at === 'top' && arched ? '' : dSlider('Position', P + 'pos', p.pos ?? 0, -1, 1, 0.01, p.at === 'sides' ? ['Down', 'Up'] : ['Left', 'Right'])) +
+        (isShape ? dSlider('Detail', P + 'level', p.level ?? 2, 1, 3, 1, ['Plain', 'Rich']) : '') +
+        (turns ? `<div class="field"><span class="lbl">Direction</span>${dTiles(P + 'turn', p.turn || 'upright', [['upright', 'Upright'], ['text', 'Base to the text'], ['out', 'Base outward']], 'three')}</div>` : '') +
+        dSlider('Turn', P + 'rot', p.rot, -180, 180, 15, ['−180°', '180°']) +
+        dSwatches('Main', P + 'fg', p.fg ?? widest.fg) + dSwatches('Second', P + 'fg2', p.fg2 ?? widest.fg2) +
+        `<div class="field"><span class="lbl">Bands</span>${dTiles(P + 'cut', p.cut || 'under', [['under', 'Run under'], ['stop', 'Stop and curl']], 'two')}</div></div>`;
+    }).join('') +
+    (sp.pieces.length < 6 ? `<div class="field"><span class="lbl">Add a piece</span>${dLocalTiles('dpkind', dAddKind, Object.keys(Border.PIECE_LABELS).map(k => [k, Border.PIECE_LABELS[k], dPieceThumb(k)]), 'shapes')}${dLocalTiles('dpat', dAddAt, Object.entries(PLACE_NAMES), 'three')}<button class="wide" data-act="addp">Add a piece</button></div>` : '');
   const z = sp.frieze;
   const bottom = `<label class="check"><input type="checkbox" data-act="frieze"${z ? ' checked' : ''}> A band across the bottom</label>` +
     (z ? `<div class="field"><span class="lbl">Pattern</span>${elTiles('frieze.el', { ...b, ...z, curve: 'straight' })}</div>` + dSwatches('Ground', 'frieze.bg', z.bg, true) + dSwatches('Main', 'frieze.fg', z.fg) + dSwatches('Second', 'frieze.fg2', z.fg2) : '');
@@ -289,7 +309,10 @@ dctl.addEventListener('click', e => {
   else if (a === 'add') { bs.splice(dBand + 1, 0, structuredClone(bs[dBand])); dBand++; }
   else if (a === 'remove') { bs.splice(dBand, 1); dBand = Math.max(0, dBand - 1); }
   else if (a === 'comp') { const b = bs[dBand]; b.fg = Border.complement(palOf(), b.bg >= 0 ? b.bg : b.fg); }
-  else if (a === 'addp') sp.pieces.push({ kind: dAddKind, at: dAddAt, size: 0.8, rot: 0 });
+  else if (a === 'addp') { // a new piece starts in the widest band's colours, turned with its side
+    const wb = bs.reduce((p, x) => (x.w > p.w ? x : p));
+    sp.pieces.push({ kind: dAddKind, at: dAddAt, size: 0.8, rot: 0, pos: 0, turn: 'text', fg: wb.fg, fg2: wb.fg2, ...(Border.SHAPES[dAddKind] ? { level: 2 } : {}) });
+  }
   else if (a === 'rmp') sp.pieces.splice(i, 1);
   else return;
   dTouched();

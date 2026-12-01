@@ -147,6 +147,9 @@ main { position: relative; }
 .tiles.three { grid-template-columns: repeat(3, 1fr); }
 .tiles.five { grid-template-columns: repeat(5, 1fr); }
 .tiles.five span { font-size: 12px; padding: 6px 1px 4px; }
+.tiles.shapes span { font-size: 11px; padding: 4px 1px 3px; }
+.tiles.two { grid-template-columns: repeat(2, 1fr); }
+.note.warn { color: var(--warn); }
 .dsw { gap: 6px; }
 .dsw span { width: 24px; height: 24px; }
 .dpiece { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px 6px; margin-top: 10px; }

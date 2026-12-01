@@ -468,6 +468,8 @@
     if (SHAPES[spec.corner]) { const r = pieceRadius(spec.cornerSize || 1, m0, B, 1); out.push({ name: SHAPE_NAMES[spec.corner], place: 'corners', into: Math.max(m0 + R0, r) + r - T }); }
     return out;
   }
+  // The busyness note for each piece that reaches into the text; the sidebar shows these too.
+  const reachNotes = (spec, width = 1) => pieceReach(spec, width).filter(r => r.into > 1e-9).map(r => `The ${r.name.toLowerCase()} on the ${r.place} reaches into the text. Make it smaller.`);
   // Pieces centred on the border's midline (or inward of it once they overhang), each with the side it sits on (0 left,
   // 1 top, 2 right, 3 bottom) and its arc length s along that side's centreline. Position slides along the straight side,
   // stopping short of the corner pieces; both side pieces mirror. turn: 'upright' (rot only), 'text' (base towards the
@@ -612,8 +614,7 @@
     for (const b of spec.bands) { run = DETAILED.includes(b.el) ? run + 1 : 0; most = Math.max(most, run); }
     if (most >= 3) out.push('Several detailed bands sit together. Make one of them plain or dots.');
     if (fx.shade + fx.shadow + fx.wobble + fx.grain > 3.2) out.push('The effects are strong enough to look like a filter. Ease one of them off.');
-    for (const r of pieceReach(spec, width)) if (r.into > 1e-9) out.push(`The ${r.name.toLowerCase()} on the ${r.place} reaches into the text. Make it smaller.`);
-    return out;
+    return [...out, ...reachNotes(spec, width)];
   }
   // The slot (0-5) whose hue is furthest round the colour wheel from this one, among those that stand out from it
   // in lightness; ties go to the more saturated.
@@ -791,7 +792,7 @@
     };
   }
 
-  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

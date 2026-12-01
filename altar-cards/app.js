@@ -803,6 +803,9 @@ function applyPalette(key, custom) {
 }
 function outputs() {
   side.querySelectorAll('output[data-for]').forEach(o => { o.textContent = FMT[o.dataset.for](getK(state, o.dataset.for)); });
+  const note = $('#borderNote'), reach = Border.reachNotes(state.border.spec, state.border.width); // a piece reaching into the text
+  note.textContent = reach.join(' ');
+  note.hidden = !reach.length;
   $('#paperName').textContent = (PAPER_COLORS.find(p => p[1] === state.paper.color) || ['Your colour'])[0];
 }
 // After any size or paper change: tidy the sizes, step up the paper if a card outgrew it, and say so.
