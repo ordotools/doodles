@@ -38,7 +38,8 @@ const palChips = p => `<i>${[...p.colors.slice(0, 4), p.gold].map(c => `<b style
 // Palette tiles for a radio group: the built-in palettes, then the set's own once it has one.
 function palTiles(name, mark = true) {
   const b = state.border, list = [...Object.entries(PALETTES), ...(b.custom ? [['custom', b.custom]] : [])];
-  return list.map(([k, p]) => `<label><input type="radio" name="${name}" value="${k}"${mark && k === b.palette ? ' checked' : ''}><span>${p.name}${palChips(p)}</span></label>`).join('');
+  return list.map(([k, p]) => `<label><input type="radio" name="${name}" value="${k}"${mark && k === b.palette ? ' checked' : ''}><span>${p.name}${palChips(p)}</span></label>`).join('') +
+    '<button type="button" class="newpal">New palette…</button>';
 }
 
 // ---------- state ----------

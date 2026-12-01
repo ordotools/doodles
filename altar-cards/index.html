@@ -214,6 +214,18 @@
   <select id="bbAdd" aria-label="Add a passage below"></select>
   <button id="bbDel" title="Delete (Del)">Delete</button>
 </div>
+<div id="palModal" hidden role="dialog" aria-modal="true" aria-label="New palette">
+  <div id="palPreview"></div>
+  <div id="palSide">
+    <h2 class="dtitle">New palette</h2>
+    <button type="button" class="primary" id="palShuffle">Shuffle <small>(space)</small></button>
+    <div class="field"><span class="lbl">Colours</span><div class="palsws" id="palSwatches"></div>
+      <p class="note">🔒 keeps a colour when you shuffle. Click a colour to choose your own.</p></div>
+    <div class="field"><span class="lbl">Recent</span><div class="palrow" id="palRecent"></div></div>
+    <div class="field"><span class="lbl">From picture</span><div class="palrow" id="palPics"></div></div>
+    <div class="palfoot"><button type="button" id="palCancel">Cancel</button><button type="button" class="primary" id="palUse">Use these colours</button></div>
+  </div>
+</div>
 <div id="toast" role="status" hidden></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
@@ -224,5 +236,6 @@
 <script src="border.js"></script>
 <script src="app.js"></script>
 <script src="designer.js"></script>
+<script src="palette.js"></script>
 </body>
 </html>

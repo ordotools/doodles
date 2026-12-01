@@ -45,8 +45,11 @@ The one exception is card size. Cards get framed after printing, so the user giv
 - SVG ids inside a border carry a prefix hashed from everything that shapes it, so two different borders on one page never share a gradient or filter.
 
 ### Palettes
-- Chromolith, Gothic, Marian, Red and black, and Requiem.
-- Each one defines `ink`, `rubric`, `rule`, `gold` and five colours: primary, secondary, accent, dark and light.
+- Chromolith, Gothic, Marian, Red and black, and Requiem. Each defines `ink` (keylines and ornament), `rule`, `gold` and five colours: primary, secondary, accent, dark and light. The built-ins keep their hex values.
+- **The red is typography, not colour.** Rubrics, titles, notes, ℣. and † use `type.red`, chosen in Lettering from the five reds the palettes once carried, and body text uses `type.ink`. Changing the palette never changes the red. Sets saved before this take their old palette's red and ink when they load. `palOf()` is the only palette lookup, and it adds the red.
+- **A set's own palette.** "New palette…" opens a modal with the side card drawn in the set's border. Shuffle (or space) makes a palette, 🔒 keeps a colour, clicking a colour picks one exactly (and keeps it), Recent goes back, and From picture draws colours from an image on the cards. Use puts it on the set as "Custom" in one undo step. It lives in `state.border.custom`, goes with the set file, and travels with a border saved in it. A shared library of palettes is a later project (TODO.md).
+- **Generated palettes follow fixed lightness steps** (OKLCH): a clear dark and light, three middles far enough apart to sit side by side, a true gold, chroma capped at 0.14 for a print-like range. `Art.genPalette` is pure and seeded; `Art.clusterColours` finds a picture's colours.
+- **Colour roles by lightness.** A generated border picks each band's colours by contrast: a motif at least 1.5:1 against its ground, neighbouring grounds at least 1.3:1, rope on a ground that stands apart from gold. Changing the palette regenerates a generated border so its roles suit the new colours; designed and saved borders keep their slots. "Complementary colour" only offers colours that stand out.
 
 ### Type
 - Text auto-fits per column, up to "Largest text size". Warn below 6.5 pt, and never let text overflow silently.

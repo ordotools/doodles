@@ -135,8 +135,8 @@ Design: `docs/superpowers/specs/2026-12-01-proportions-design.md`.
 - Custom sizes remain as a toggle, for antique frames.
 - One √2 scale for band widths, margins, gutter, frieze and type sizes.
 
-### 2. Colour: designed
-Design: `docs/superpowers/specs/2026-12-01-colour-design.md`. The decisions below were the starting point. Generated palettes belong to one set for now, and a shared library comes later.
+### 2. Colour: built
+Design: `docs/superpowers/specs/2026-12-01-colour-design.md`. Plan: `docs/superpowers/plans/2026-12-01-colour.md`. The decisions below were the starting point. Generated palettes belong to one set for now, and a shared library comes later.
 
 Decided before the design:
 - Palettes on a perceptual scale (OKLCH), so contrast and light–dark alternation become rules.
