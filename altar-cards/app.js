@@ -36,9 +36,9 @@ function palOf(st = state) {
 const palKey = (st = state) => JSON.stringify(palOf(st));
 const palChips = p => `<i>${[...p.colors.slice(0, 4), p.gold].map(c => `<b style="background:${c}"></b>`).join('')}</i>`;
 // Palette tiles for a radio group: the built-in palettes, then the set's own once it has one.
-function palTiles(name) {
+function palTiles(name, mark = true) {
   const b = state.border, list = [...Object.entries(PALETTES), ...(b.custom ? [['custom', b.custom]] : [])];
-  return list.map(([k, p]) => `<label><input type="radio" name="${name}" value="${k}"${k === b.palette ? ' checked' : ''}><span>${p.name}${palChips(p)}</span></label>`).join('');
+  return list.map(([k, p]) => `<label><input type="radio" name="${name}" value="${k}"${mark && k === b.palette ? ' checked' : ''}><span>${p.name}${palChips(p)}</span></label>`).join('');
 }
 
 // ---------- state ----------
@@ -50,7 +50,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const DEFAULTS = () => ({
   v: 1,
   paper: { side: 'letter', center: 'tabloid', color: '#f1e7cf', fit: 'root2', height: 10, sideW: 5.5, centerW: 16.5, mat: 2, moulding: 1, shape: 'square' },
-  border: { seed: 11, richness: 0.8, palette: 'chromolith', custom: null, width: 1, center: 'single', divider: 'band', origin: 'generated', name: '', spec: genBorder(11, 0.8) },
+  border: { seed: 11, richness: 0.8, palette: 'chromolith', custom: null, width: 1, center: 'single', divider: 'band', origin: 'generated', name: '', spec: genBorder(11, 0.8, PALETTES.chromolith) },
   type: { body: 'Old Standard TT', title: 'UnifrakturMaguntia', rubric: 'Zilla Slab', dcFont: 'Uncial Antiqua', dcStyle: 'illuminated', dcLines: 3, size: 12, leading: 1.28, tracking: 0, wordSpacing: 0, justify: true, hyphens: true, cross: '✠', red: '#cf5f36', ink: '#2a2521' },
   age: { wear: 0, toning: 0.2, foxing: 0 },
   frame: 'cresting',
@@ -95,7 +95,7 @@ function sanitize(raw) {
   if (typeof rb.name === 'string') d.border.name = rb.name.slice(0, 60);
   // sets saved before borders became specs carry only a seed and richness: generate their spec once
   if (rb.spec && typeof rb.spec === 'object') d.border.spec = Border.cleanSpec(rb.spec);
-  else { d.border.spec = genBorder(d.border.seed, d.border.richness); d.border.origin = 'generated'; }
+  else { d.border.spec = genBorder(d.border.seed, d.border.richness, palOf(d)); d.border.origin = 'generated'; }
   if (Array.isArray(s.sheets) && s.sheets.length === d.sheets.length) {
     d.sheets.forEach((def, i) => {
       const ps = s.sheets[i] && s.sheets[i].panels;
@@ -750,7 +750,9 @@ function dcTiles() {
   $('#dcSw').innerHTML = DC_STYLES.map(([v, n]) => `<label title="${n}"><input type="radio" name="type.dcStyle" value="${v}" aria-label="${n} initials"><span>${dropCap('D', v, pal, state.type.dcFont, 5)}</span></label>`).join('');
 }
 function syncControls() {
-  $('#palSw').innerHTML = palTiles('border.palette');
+  // rebuilt only when the set's own palette changes: replacing a radio mid-click would lose its change event
+  const tiles = palTiles('border.palette', false);
+  if ($('#palSw').dataset.html !== tiles) { $('#palSw').innerHTML = tiles; $('#palSw').dataset.html = tiles; }
   side.querySelectorAll('[data-k]').forEach(el => { const v = getK(state, el.dataset.k); if (el.type === 'checkbox') el.checked = v; else el.value = v; });
   side.querySelectorAll('input[type=radio]').forEach(el => { el.checked = String(getK(state, el.name)) === el.value; });
   $('#dividerField').hidden = state.border.center !== 'single';
@@ -780,10 +782,19 @@ function borderOptions() {
 // Put a ready-made or saved border on the whole set, with the palette it was made in. Undo brings the last one back.
 function applyBorder(entry, origin) {
   Object.assign(state.border, { spec: structuredClone(entry.spec), palette: entry.spec.palette, origin, name: entry.name });
+  if (entry.spec.palette === 'custom') state.border.custom = structuredClone(entry.spec.custom);
   commit();
   dcTiles();
   syncControls();
   schedule();
+}
+// Switch palette (a built-in key, or 'custom' with its colours). A generated border is generated again, so its colour
+// roles suit the new palette's lightness; designed and saved borders keep their slots. The caller commits.
+function applyPalette(key, custom) {
+  const b = state.border;
+  b.palette = key;
+  if (custom) b.custom = custom;
+  if (b.origin === 'generated') b.spec = genBorder(b.seed, b.richness, palOf());
 }
 function outputs() {
   side.querySelectorAll('output[data-for]').forEach(o => { o.textContent = FMT[o.dataset.for](getK(state, o.dataset.for)); });
@@ -820,7 +831,8 @@ function onControl(e) {
   }
   setK(state, k, el.type === 'checkbox' ? el.checked : el.type === 'range' || el.type === 'number' ? +el.value : el.value);
   if (SIZE_KEYS.includes(k)) resized();
-  if (k === 'border.richness' && state.border.origin === 'generated') state.border.spec = genBorder(state.border.seed, state.border.richness);
+  if (k === 'border.richness' && state.border.origin === 'generated') state.border.spec = genBorder(state.border.seed, state.border.richness, palOf());
+  if (k === 'border.palette') applyPalette(el.value);
   if (k === 'border.palette' || k === 'type.dcFont' || k === 'type.red') { dcTiles(); syncControls(); }
   if (k === 'paper.color' || k === 'border.center') syncControls();
   outputs();
@@ -1005,7 +1017,7 @@ $('#jsonFile').addEventListener('change', async e => {
 $('#shuffle').addEventListener('click', () => {
   const b = state.border;
   b.seed = Math.floor(Math.random() * 2 ** 31);
-  Object.assign(b, { spec: genBorder(b.seed, b.richness), origin: 'generated', name: '' });
+  Object.assign(b, { spec: genBorder(b.seed, b.richness, palOf()), origin: 'generated', name: '' });
   commit();
   syncControls();
   render();

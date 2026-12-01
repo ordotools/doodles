@@ -102,7 +102,7 @@ function dStarter(i) {
   if (dStep < B.length) applyBorder(B[dStep], 'builtin');
   else {
     b.seed = (dSeed0 + dStep - B.length) % 2 ** 31;
-    Object.assign(b, { spec: genBorder(b.seed, b.richness), origin: 'generated', name: '' });
+    Object.assign(b, { spec: genBorder(b.seed, b.richness, palOf()), origin: 'generated', name: '' });
     commit();
     syncControls();
   }
@@ -120,7 +120,7 @@ function dSideSync() {
 function dSave() {
   const name = $('#dName').value.trim().slice(0, 60);
   if (!name) { $('#dName').focus(); toast('Give the border a name to save it.'); return; }
-  const old = library.find(e => e.name.toLowerCase() === name.toLowerCase()), spec = { ...structuredClone(state.border.spec), palette: state.border.palette };
+  const old = library.find(e => e.name.toLowerCase() === name.toLowerCase()), spec = { ...structuredClone(state.border.spec), palette: state.border.palette, ...(state.border.palette === 'custom' ? { custom: structuredClone(state.border.custom) } : {}) };
   if (!old && library.length >= 100) { toast('You have 100 saved borders. Delete one to save another.'); return; }
   if (old) Object.assign(old, { name, spec });
   else library.push({ id: uid(), name, spec });
@@ -272,7 +272,7 @@ dctl.addEventListener('change', e => {
   if (el.name === 'dband') { dBand = +el.value; redrawDesigner(true); return; }
   if (el.name === 'dpkind') { dAddKind = el.value; return; }
   if (el.name === 'dpat') { dAddAt = el.value; return; }
-  if (el.name === 'dpalette') { state.border.palette = el.value; commit(); dcTiles(); syncControls(); redrawDesigner(true); return; }
+  if (el.name === 'dpalette') { applyPalette(el.value); commit(); dcTiles(); syncControls(); redrawDesigner(true); return; }
   if (el.dataset.act === 'frieze') { sp.frieze = el.checked ? { el: 'rosette', bg: 3, fg: 2, fg2: 4 } : null; dTouched(); dDone(); return; }
   if (!el.dataset.sp) return;
   if (el.type !== 'range') setK(sp, el.dataset.sp, el.dataset.num != null ? +el.value : el.value);

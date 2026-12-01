@@ -59,8 +59,12 @@
     const d = defaultSpec(), s = obj(raw);
     if (!s) return d;
     const fx = obj(s.fx) || {}, pieces = Array.isArray(s.pieces) ? s.pieces : [], z = obj(s.frieze);
+    // a border saved in a set's own palette carries its colours; without them it falls back to the default
+    const custom = Art.cleanPalette(s.custom);
+    let palette = one(s.palette, [...Object.keys(Art.PALETTES), 'custom'], d.palette);
+    if (palette === 'custom' && !custom) palette = d.palette;
     return {
-      v: 1, palette: one(s.palette, Object.keys(Art.PALETTES), d.palette),
+      v: 1, palette, ...(palette === 'custom' ? { custom } : {}),
       fx: Object.fromEntries(FX.map(k => [k, num(fx[k], 0, 1, d.fx[k])])),
       bands: capWidths(Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands),
       corner: one(s.corner, CORNERS, 'block'),
@@ -364,7 +368,9 @@
   };
 
   // ---------- Border generator ----------
-  function genBorder(seed, richness) {
+  // Colour roles by lightness: a motif stands out from its ground (1.5:1), neighbouring grounds don't merge (1.3:1).
+  const MOTIF_MIN = 1.5, GROUND_MIN = 1.3;
+  function genBorder(seed, richness, pal) {
     const r = rng(seed), pick = a => a[Math.floor(r() * a.length)];
     const n = richness < 0.2 ? 1 : richness < 0.45 ? 2 : richness < 0.75 ? 3 : 4;
     const main = richness < 0.3 ? ['dots', 'laurel', 'beads', 'chevron'] : richness <= 0.45 ? ['meander', 'meander', 'twist', 'vine', 'laurel', 'chevron'] : ['rope', 'plait', 'scroll', 'twist', 'meander', 'laurel'];
@@ -372,17 +378,32 @@
     if (n >= 2) bands.unshift({ motif: pick(['florets', 'dots', 'beads', 'checker', 'scallop']), w: W[3] });
     if (n >= 3) bands.push({ motif: pick(['dots', 'beads', 'scallop', 'checker']), w: W[2] });
     if (n >= 4) bands.unshift({ motif: pick(['checker', 'dots', 'plain']), w: W[1] });
-    const roles = () => { const a = [0, 1, 2, 3, 4]; for (let i = 4; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    // colours come from their own stream and are chosen by contrast, so the pattern picks above stay put
+    const rc = rng(seed ^ 0xc01e), rpick = a => a[Math.floor(rc() * a.length)];
+    const hex = {}, lt = {}, GROUNDS5 = [0, 1, 2, 3, 4], INKS = [0, 1, 2, 3, 4, 5, 9];
+    for (const sl of INKS) { hex[sl] = col(pal, sl); lt[sl] = Art.oklch(hex[sl])[0]; }
+    const ct = (a, b) => Art.contrast(hex[a], hex[b]), med = GROUNDS5.map(sl => lt[sl]).sort((a, b) => a - b)[2];
+    const best = (list, score) => list.reduce((a, x) => (score(x) > score(a) ? x : a));
+    const mainOn = g => { const ok = INKS.filter(sl => sl !== g && ct(sl, g) >= MOTIF_MIN); return ok.length ? rpick(ok) : best(INKS.filter(sl => sl !== g), sl => ct(sl, g)); };
+    const groundAfter = (prev, extra = () => true, from = GROUNDS5) => {
+      let ok = from.filter(sl => (prev < 0 || ct(sl, prev) >= GROUND_MIN) && extra(sl) && INKS.some(m => m !== sl && ct(m, sl) >= MOTIF_MIN));
+      if (prev >= 0) { const opp = ok.filter(sl => (lt[sl] > med) !== (lt[prev] > med)); if (opp.length) ok = opp; }
+      return ok.length ? rpick(ok) : best(from, sl => (prev < 0 ? 0 : ct(sl, prev)));
+    };
+    // a gilt outer ground is a colour choice too, made first so the next band's ground keeps clear of gold
+    const gilt = richness > 0.5 && bands.length > 1 && rc() < 0.6;
+    let prev = -1;
     for (const b of bands) {
-      const k = roles();
-      b.bg = r() < 0.72 ? k[0] : -1;
-      b.fg = k[1]; b.fg2 = k[2];
-      if (b.bg < 0 && b.fg === 4) b.fg = 3;
-      if (b.motif === 'plain' && b.bg < 0) b.bg = k[0];
+      const path = PATH_ELEMENTS.includes(b.motif);
+      b.bg = gilt && b === bands[0] ? 5 : rc() < 0.72 || b.motif === 'plain' ? groundAfter(prev, sl => !path || ct(sl, 5) >= MOTIF_MIN) : -1;
+      b.fg = mainOn(b.bg >= 0 ? b.bg : 9);
+      b.fg2 = rpick(GROUNDS5.filter(sl => sl !== b.fg && sl !== b.bg));
+      prev = b.bg;
     }
-    const k = roles(), rs = rng(seed ^ 0x5eed);
+    const rs = rng(seed ^ 0x5eed);
     const capitals = richness > 0.35 && r() < 0.8;
-    const frieze = richness > 0.5 && r() < 0.7 ? { el: pick(['rosette', 'rosette', 'florets']), bg: k[0] === 4 ? 3 : k[0], fg: k[1], fg2: k[2] } : null;
+    let frieze = richness > 0.5 && r() < 0.7 ? { el: pick(['rosette', 'rosette', 'florets']) } : null;
+    if (frieze) { frieze.bg = groundAfter(-1, () => true, [0, 1, 2, 3]); frieze.fg = mainOn(frieze.bg); frieze.fg2 = rpick(GROUNDS5.filter(sl => sl !== frieze.fg && sl !== frieze.bg)); }
     // painted extras come from their own stream, so the picks above stay put
     const rp = rng(seed ^ 0xfa1e), pk = a => a[Math.floor(rp() * a.length)], q = (lo, hi, d) => +(lo + rp() * (hi - lo)).toFixed(d);
     const out = bands.map(b => {
@@ -395,7 +416,6 @@
       }
       return o;
     });
-    if (richness > 0.5 && out.length > 1 && rp() < 0.6) out[0].bg = 5;
     const fs = 0.4 + 0.6 * richness;
     return {
       v: 1, palette: 'chromolith', fx: { keyline: fs, shade: 0.8 * fs, shadow: 0.7 * fs, wobble: 0.35 * fs, grain: 0.35 * fs },
@@ -424,11 +444,14 @@
     if (fx.shade + fx.shadow + fx.wobble + fx.grain > 3.2) out.push('The effects are strong enough to look like a filter. Ease one of them off.');
     return out;
   }
-  // The slot (0-5) whose hue is furthest round the colour wheel from this one; ties go to the more saturated.
+  // The slot (0-5) whose hue is furthest round the colour wheel from this one, among those that stand out from it
+  // in lightness; ties go to the more saturated.
   function complement(pal, slot) {
-    const [h0] = toHsl(col(pal, slot) === 'none' ? '#ffffff' : col(pal, slot));
-    let best = slot, bd = 0, bs = -1;
+    const c0 = col(pal, slot) === 'none' ? '#ffffff' : col(pal, slot), [h0] = toHsl(c0);
+    const stands = i => Art.contrast(col(pal, i), c0) >= MOTIF_MIN, any = [0, 1, 2, 3, 4, 5].some(stands);
+    let best = slot, bd = any ? -1 : 0, bs = -1;
     for (let i = 0; i <= 5; i++) {
+      if (any && !stands(i)) continue;
       const [h, s] = toHsl(col(pal, i)), d = Math.min(Math.abs(h - h0), 360 - Math.abs(h - h0));
       if (d > bd + 1e-9 || (Math.abs(d - bd) <= 1e-9 && d > 0 && s > bs)) { best = i; bd = d; bs = s; }
     }

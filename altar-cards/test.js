@@ -34,9 +34,9 @@ assert.ok(Math.abs(c.reduce((y, s) => y + s.h, 0) - (A.topY('round', 600, 40, 40
 assert.strictEqual(A.archCarve('square', 600, 40, 520, 0), null);
 
 // border generator is deterministic per seed and always has a main band
-const b1 = B.genBorder(42, 0.9), b2 = B.genBorder(42, 0.9);
+const b1 = B.genBorder(42, 0.9, A.PALETTES.chromolith), b2 = B.genBorder(42, 0.9, A.PALETTES.chromolith);
 assert.deepStrictEqual(b1, b2);
-assert.ok(B.genBorder(1, 0).bands.length === 1);
+assert.ok(B.genBorder(1, 0, A.PALETTES.chromolith).bands.length === 1);
 
 // single-frame center card: every divider has a width and draws inside its strip
 for (const k of ['band', 'rule', 'gap']) {
@@ -69,8 +69,8 @@ assert.ok(bad.bands.every(b => B.ELEMENTS.includes(b.el) && b.w >= 0.012 && b.w 
 assert.strictEqual(bad.fx.grain, 1);
 assert.deepStrictEqual(bad.pieces, []);
 assert.deepStrictEqual(B.cleanSpec(null), ds);
-assert.deepStrictEqual(B.genBorder(42, 0.9), B.genBorder(42, 0.9));
-assert.deepStrictEqual(B.cleanSpec(B.genBorder(7, 0.6)), B.genBorder(7, 0.6));    // generator output is already clean
+assert.deepStrictEqual(B.genBorder(42, 0.9, A.PALETTES.chromolith), B.genBorder(42, 0.9, A.PALETTES.chromolith));
+assert.deepStrictEqual(B.cleanSpec(B.genBorder(7, 0.6, A.PALETTES.chromolith)), B.genBorder(7, 0.6, A.PALETTES.chromolith));    // generator output is already clean
 assert.strictEqual(B.col(A.PALETTES.gothic, 5), A.PALETTES.gothic.gold);
 // paths along a side: whole waves per side, ending at the corners
 const seg = [[0, 0], [600, 0]];
@@ -127,7 +127,12 @@ for (const [shape, W, H] of [['square', 288, 288], ['pointed', 1700, 1250], ['ro
   assert.ok(pl.every(p => p.r > 0 && p.r <= (o.inset - 0.03 * u) / 2 + 1e-9), shape + ' pieces stay inside the border');
 }
 // painted generator, built-in borders, busyness notes, complementary colours, saved-border cleaning, speed
-assert.ok(B.genBorder(3, 0.95).fx.keyline > 0 && B.genBorder(3, 0.95).bands.some(b => B.PATH_ELEMENTS.includes(b.el) || b.bg === 5));
+assert.ok(B.genBorder(3, 0.95, A.PALETTES.chromolith).fx.keyline > 0);
+{ // rich borders mostly get rope, plait, vine or a gilt ground
+  let rich = 0;
+  for (let s = 0; s < 200; s++) if (B.genBorder(s, 0.95, A.PALETTES.chromolith).bands.some(b => B.PATH_ELEMENTS.includes(b.el) || b.bg === 5)) rich++;
+  assert.ok(rich >= 140, 'rich borders get painted features: ' + rich);
+}
 assert.strictEqual(B.BUILTIN.length, 4);
 assert.ok(B.BUILTIN.every(e => JSON.stringify(B.cleanSpec(e.spec)) === JSON.stringify(e.spec)), 'built-ins are clean');
 assert.deepStrictEqual(B.busyness(B.BUILTIN.find(e => e.id === 'simple-rule').spec, 1), []);
@@ -156,7 +161,7 @@ assert.strictEqual(one(0.013), S.bands[0]);
 assert.strictEqual(one(0.2), S.bands[6]);
 const snapped = B.cleanSpec({ ...ds, bands: [0.015, 0.03, 0.07].map(w => ({ ...ds.bands[0], w })) });
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(snapped))), snapped);
-for (let seed = 0; seed < 60; seed++) assert.ok(B.genBorder(seed, seed / 59).bands.every(b => S.bands.includes(b.w)), 'generator on the scale');
+for (let seed = 0; seed < 60; seed++) assert.ok(B.genBorder(seed, seed / 59, A.PALETTES.chromolith).bands.every(b => S.bands.includes(b.w)), 'generator on the scale');
 assert.ok(B.BUILTIN.every(e => e.spec.bands.every(b => S.bands.includes(b.w))));
 assert.ok(wide.bands.every(b => S.bands.includes(b.w)), 'capping steps bands down');
 // shape count is what makes a border slow to draw: the vine's curls are one outline each, not a stroke per segment
@@ -241,4 +246,34 @@ assert.ok(CR(two[0], '#b1261c') < 1.1 && two.some(c => CR(c, '#2d5b99') < 1.1), 
 assert.deepStrictEqual(A.clusterColours(px(['#123456', 0, 0], ['#ff0000', 10, 0])), [], 'transparent: nothing');
 assert.strictEqual(A.clusterColours(px(['#808080', 1])).length, 1, '1x1 grey');
 assert.strictEqual(A.clusterColours(px(['#808080', 500])).length, 1, 'flat colour merges to one');
+// colour roles by lightness: no vanishing motifs, no merged neighbours, for built-in and generated palettes
+const roleCheck = (pal, seeds, why) => {
+  for (const seed of seeds) {
+    const sp = B.genBorder(seed, 0.8, pal), g = b => B.col(pal, b.bg);
+    sp.bands.forEach((b, i) => {
+      if (b.bg >= 0) assert.ok(A.contrast(g(b), B.col(pal, b.fg)) >= 1.5, `${why} seed ${seed} band ${i}: motif on ground`);
+      const n = sp.bands[i + 1];
+      if (n && b.bg >= 0 && n.bg >= 0) assert.ok(A.contrast(g(b), g(n)) >= 1.3, `${why} seed ${seed} bands ${i},${i + 1}: grounds apart`);
+    });
+    const z = sp.frieze;
+    if (z && z.bg >= 0) assert.ok(A.contrast(B.col(pal, z.bg), B.col(pal, z.fg)) >= 1.5, `${why} seed ${seed}: frieze`);
+  }
+};
+const seeds200 = Array.from({ length: 200 }, (_, i) => i);
+for (const [k, p] of Object.entries(A.PALETTES)) roleCheck(p, seeds200, k);
+for (let s = 0; s < 40; s++) roleCheck(A.genPalette(s), seeds200.slice(0, 40), 'generated ' + s);
+for (let s = 0; s < 20; s++) roleCheck(A.genPalette(s, { source: ['#7a2f2a', '#c9a46a', '#3f5d7a'] }), seeds200.slice(0, 40), 'picture ' + s);
+assert.deepStrictEqual(B.genBorder(11, 0.8, A.PALETTES.gothic), B.genBorder(11, 0.8, A.PALETTES.gothic), 'deterministic');
+assert.deepStrictEqual(B.genBorder(11, 0.8, A.PALETTES.gothic).bands.map(b => b.el), B.genBorder(11, 0.8, A.PALETTES.marian).bands.map(b => b.el), 'palette changes colours, not patterns');
+// complement weighs lightness
+for (const p of Object.values(A.PALETTES)) for (let s = 0; s <= 5; s++) {
+  const c = B.complement(p, s), ok = [0, 1, 2, 3, 4, 5].some(i => A.contrast(B.col(p, i), B.col(p, s)) >= 1.5);
+  if (ok) assert.ok(A.contrast(B.col(p, c), B.col(p, s)) >= 1.5, 'complement stands out');
+}
+// a saved border can carry a custom palette
+const cp = A.genPalette(4), withCustom = B.cleanSpec({ ...B.defaultSpec(), palette: 'custom', custom: cp });
+assert.deepStrictEqual([withCustom.palette, withCustom.custom], ['custom', cp]);
+assert.deepStrictEqual(B.cleanSpec(withCustom), withCustom, 'idempotent');
+assert.strictEqual(B.cleanSpec({ palette: 'custom', custom: { colors: [] } }).palette, 'chromolith');
+assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field unless custom');
 console.log('ok');
