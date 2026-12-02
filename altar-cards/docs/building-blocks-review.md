@@ -153,15 +153,33 @@ Design: `docs/superpowers/specs/2026-12-01-symmetry-design.md`. Part 1 (shape li
 - Pieces with 4-, 5-, 6-, 8- or 12-fold symmetry, with or without mirrors. Corner pieces take 4- or 8-fold symmetry.
 - Corners handled by the motif (mitre, corner cell or true turn), not just covered.
 
-### 4. Drop caps: minimum now, a larger project later
-- **Now (minimum):**
-  - switch to palette slots;
-  - replace uniform random scatter with golden-angle (phyllotaxis) spacing, so dots and florets spread evenly without clumping.
-- **Later (a much larger project, per the user):** better generation of drop caps overall. They need more work than the minimum. The ideas so far:
+### 4. Drop caps: shelved, rough plan below
+Talked through on 2026-12-02. The user: *"they just look bland and don't really look like traditional dropcaps with traditional shapes, geometries, etc. maybe we are going about it the wrong way."* Golden-angle spacing and palette slots alone wouldn't fix that, so the "minimum now" list is folded into one larger project, shelved until the user picks it up.
+
+**The idea (the user's):** a pattern and the letter, combined. Not random decoration scattered round a letter.
+
+**Rough plan.** Not yet a design. Start with brainstorming, beginning from these:
+- **No font conversion needed.** SVG can use the `<text>` letter as a `clipPath` or `mask`. That gives the three basic moves:
+  - **pattern inside the letter:** a pattern clipped to the letter, such as a gold letter filled with diaper work;
+  - **letter cut out of the pattern:** a square ground of vine scroll or tracery, with the letter solid in front;
+  - **pattern that follows the letter:** dots or penwork tracing the outline a little way off, like Insular red dotting. This needs the letter's shape. Draw it onto a hidden canvas and measure it, building a distance field from the pixels. No new library, and it works from `file://` because fonts don't taint a canvas. Wait until the font has loaded (`document.fonts.load`).
+- **Traditional types to aim at,** each built from the moves above:
+  - a gold letter on a blue or red ground with white tracery;
+  - a puzzle initial, the letter split into two colours;
+  - a vine growing through the letter's open spaces;
+  - penwork flourishes hugging the letter;
+  - a Lombardic letter with red dotting.
+- **Patterns come from the border's blocks:** library shapes, Shapes bands, strands and the vine, drawn with `paint`/`strand`. Initials and borders then match.
+- **The earlier list still applies:**
+  - palette slots and lightness rules for colours, not `pal.colors[i]`;
+  - golden-angle (phyllotaxis) spacing wherever things are scattered;
   - the card's `u` instead of a fixed 100-unit box;
-  - `paint`/`strand` keylines and shading;
-  - epicycloid rosettes;
-  - structured penwork instead of random curls.
+  - epicycloid rosettes.
+- **Watch:**
+  - Initials are inline SVG today (`art.js` `dropCap`). If one ever goes through `svgImg` as an `<img>`, its webfont won't load inside it, so the letter would need to be a path by then.
+  - `carveInitials` pins initials in arches. Keep the box square.
+  - Shape count: a ground pattern in every initial on three cards adds up.
+- **Open, for the user:** which traditional types come first, and which drop caps they have in mind (from a missal, a book).
 
 ## How these were measured
 
