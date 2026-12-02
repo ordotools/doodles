@@ -580,6 +580,9 @@ for (let k = 0; k < 25; k++) {
   const kr = [0, 0, 0.15, 0.45][k % 4];
   const t = B.clampStrand({ n: 1 + Math.floor(rr() * 4), wave: +(0.1 + 0.9 * rr()).toFixed(2), cross: 1 + Math.round(rr() * 28) / 4, lobe: +rr().toFixed(2), loop: +(2 * rr()).toFixed(2), look: rr() < 0.5 ? 'smooth' : 'rope' }, kr);
   assert.ok(B.strandCheck(t, kr), 'clamped settings pass ' + JSON.stringify(t));
+  // side by side judged at P0 and at 1.5·P0, the longest drawn period (strandFault0 judges at 0.75·P0 of its cross);
+  // strandCheck at those crosses would also judge side at 2·P0 and 3·P0, which never draw
+  for (const cross of [t.cross * 0.75, t.cross / 2]) assert.ok(!B.strandFault0({ ...t, cross }, kr, true, false), 'not side by side at P0 or 1.5·P0 ' + JSON.stringify(t));
   assert.deepStrictEqual(B.clampStrand(t, kr), t, 'clamping is idempotent');
   if (!kr) alt(t);
 }

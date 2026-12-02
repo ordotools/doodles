@@ -320,7 +320,7 @@
   // one strand (strands running side by side, or a loop too small to stay open). tight: a radius of curvature, from three
   // samples, under sw/2 (sw for rope). Each asked for with its flag; true when any is found.
   const SIN15 = Math.sin(Math.PI / 12);
-  function strandFault(t, kr, side, tight) {
+  function strandFault0(t, kr, side, tight) {
     const sw = strandWidth(t.n, t.look), kw = sw + kr, P = 3.75 / t.cross, len = 3 * P, r = t.loop * P / (2 * Math.PI);
     const { lines } = strandCurves({ ...t, cross: t.cross / 0.75 }, len, 1, kw); // P0 = P here, so three periods of P
     const m = lines[0].length - 1, k0 = Math.ceil((P + r) * m / (len + 2 * r)), k1 = Math.floor((2 * P + r) * m / (len + 2 * r));
@@ -356,6 +356,9 @@
     }
     return false;
   }
+  // Tight bends are worst at the shortest drawn period, 0.75·P0; side by side gets worse as the period grows, so side is
+  // judged there and at the longest, 1.5·P0 (a single-period short run): cross / 2 doubles strandFault0's period.
+  const strandFault = (t, kr, side, tight) => (tight && strandFault0(t, kr, false, true)) || (side && (strandFault0(t, kr, true, false) || strandFault0({ ...t, cross: t.cross / 2 }, kr, true, false)));
   const strandCheck = (t, kr = 0) => !strandFault(t, kr, true, true);
   // Settings stepped back until they pass, for n, then n - 1, down to 1: raise wave until no strands are side by side,
   // lower cross until it isn't too tight (both with lobe and loop at 0), then lower lobe, then loop, until all passes.
@@ -865,7 +868,7 @@
     ['twist', 'Twist', 2, 0.7, 3, 0, 0],
     ['plait', 'Plait', 3, 0.8, 3, 0, 0],
     ['loops', 'Loops', 1, 0.9, 3, 0, 1.9],
-    ['ogee', 'Ogee twist', 2, 0.8, 2.25, 0.25, 0],
+    ['ogee', 'Ogee twist', 2, 0.8, 2.25, 0.2, 0],
     ['looped-cable', 'Looped cable', 2, 0.9, 2, 0.1, 1.8],
     ['four-strand', 'Four-strand', 4, 0.85, 2.5, 0.15, 0.1],
     ['twisted-rope', 'Twisted rope', 2, 0.6, 2, 0, 0, 'rope'],
@@ -1135,7 +1138,7 @@
     };
   }
 
-  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandCheck, clampStrand, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
