@@ -297,9 +297,9 @@ assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field un
 // ---------- symmetry part 1: shapes and pieces ----------
 // Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work and re-recorded for the rhythm work (spec v2,
 // tiles on the common unit). Bands-only output must not change by accident.
-const GOLD_BANDS = [["b:gilt-plait","square",4089338965],["b:gilt-plait","round",384606311],["b:rope-swag","square",3774380604],["b:rope-swag","round",2953722587],["b:scrolling-vine","square",73150105],["b:scrolling-vine","round",1460205758],["b:simple-rule","square",3032812250],["b:simple-rule","round",620689119],["g:0","square",1671299796],["g:0","round",3880042919],["g:1","square",3746580536],["g:1","round",2810355808],["g:2","square",2031006747],["g:2","round",927772449],["g:3","square",1915096938],["g:3","round",1246932823],["g:4","square",2702029906],["g:4","round",3565471190],["g:5","square",3742163555],["g:5","round",1540515845]];
+const GOLD_BANDS = [["b:gilt-plait","square",4266736341],["b:gilt-plait","round",1182234528],["b:rope-swag","square",3101399648],["b:rope-swag","round",3938218004],["b:scrolling-vine","square",3189886245],["b:scrolling-vine","round",3845740763],["b:simple-rule","square",3032812250],["b:simple-rule","round",620689119],["g:0","square",2624333527],["g:0","round",1004470441],["g:1","square",779663633],["g:1","round",2912566254],["g:2","square",1585017516],["g:2","round",2461969378],["g:3","square",3634224049],["g:3","round",10789260],["g:4","square",848779985],["g:4","round",2981536491],["g:5","square",1093180856],["g:5","round",4071567023]];
 // GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same.
-const GOLD_PIECES = [["B:rope-swag","square",850897554],["B:rope-swag","round",2927339698],["B:scrolling-vine","square",3119571239],["B:scrolling-vine","round",2026045119],["P","square",2785451890],["P","round",2064373828]];
+const GOLD_PIECES = [["B:rope-swag","square",1976331510],["B:rope-swag","round",833822683],["B:scrolling-vine","square",3688166831],["B:scrolling-vine","round",296260354],["P","square",4171154816],["P","round",2655679085]];
 const goldSpec = name => {
   const [k, v] = name.split(':');
   if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
@@ -741,5 +741,30 @@ const Uside = B.borderUnits(onGridSpec, 'square', 700, 900, 300)[0].unit;
 for (const p of B.piecePlaces(onGridSpec, 'square', 700, 900, 300)) {
   const q = (p.y - 450) / (Uside / 2);
   assert.ok(Math.abs(q - Math.round(q)) < 1e-6 && Math.round(q) !== 0, 'piece on a half-unit step');
+}
+// review fixes: Between changes what sits on the middle for bands that repeat over 2 or 4 tiles, and stays mirrored
+const Qk = { cx: { idp: 'k' }, paint: (fn, k) => '<s ' + k + '/>', strand: (d, k) => '<p ' + d + '/>' };
+const sideK = (b, k = 1) => B.motifRing('square', 700, 900, 20, 16, b, { fg: 'a', fg2: 'b', link: 'c' }, false, Qk, [0, 1, 2, 3].map(j => (j === k ? [] : [[-1, 1e4]])), uS);
+const flor = { ...dotsB('on'), el: 'florets' };
+for (const o of [flor, shp({ shape2: fleurOf() }).bands[0], shp({ links: 'zigzag' }).bands[0], shp({ shape: fleurOf('alt') }).bands[0], shp({ shape: fleurOf('alt'), shape2: fleurOf() }).bands[0], shp({ shape2: fleurOf('alt') }).bands[0]]) {
+  assert.notStrictEqual(sideK({ ...o, shift: 'on' }), sideK({ ...o, shift: 'between' }), 'Between differs from On: ' + o.el + ' ' + B.tilesPer(o));
+  for (const sh of ['on', 'between']) { // links go down in their own pass first: each pass mirrors on its own
+    const seq = tileSeq(sideK({ ...o, shift: sh })), passes = [seq.filter(x => x.startsWith('<p')), seq.filter(x => !x.startsWith('<p'))];
+    for (const ps of passes) assert.ok(ps.join('|') === [...ps].reverse().join('|'), `mirrored: ${o.el} q${B.tilesPer(o)} ${sh}`);
+  }
+}
+// neighbouring tiles touch across the eased stretch, so joined patterns (meander, links) don't break near the corners
+for (const [a, b, mid, t, off] of [[0, 103, 51.5, 10, 0], [8, 641, 330, 14.3, 0.5], [0, 600, 287, 23, 1]]) {
+  const g = B.tileGrid(a, b, mid, t, off);
+  for (let i = 1; i < g.length; i++) assert.ok(Math.abs(g[i - 1].s + g[i - 1].L / 2 - (g[i].s - g[i].L / 2)) < 1e-9, 'tiles touch');
+}
+// one band draws at one spacing on every side, whatever each side's stretch
+const close = B.cleanSpec({ ...B.defaultSpec(), corner: 'none', bands: [{ ...B.defaultSpec().bands[0], el: 'dots', w: B.SCALE.bands[2], space: 0.25 }] });
+const svgC = B.borderSVG(close, pal, 'round', 700, 900, 300).svg, pitch = rot => { const xs = centres(svgC, rot).map(([x, y]) => (rot === 0 || rot === 180 ? x : y)).sort((p, q) => p - q); return xs[Math.floor(xs.length / 2) + 1] - xs[Math.floor(xs.length / 2)]; };
+assert.ok(Math.abs(pitch(-90) - pitch(180)) < 0.5, 'same spacing on the sides and the bottom');
+// no pattern overlaps itself at any width and size, two alternating shapes included
+for (const w of B.SCALE.bands) for (const size of [0.3, 0.7, 1]) for (const o of [{}, { shape2: { kind: 'circle', size } }, { shape: { kind: 'fleur', size, level: 1, turn: 'alt' }, shape2: { kind: 'circle', size } }]) {
+  const b = { el: 'shapes', w, density: 0.5, space: 0.25, links: 'none', shape: { kind: 'circle', size, level: 1, turn: 'text' }, ...o }, U = B.SCALE.unit * 300;
+  assert.ok(B.drawnSpace(b, U, w * 300) * U / B.tilesPer(b) >= B.minTile(b) * w * 300 - 1e-9, `no overlap at w ${w} size ${size} q ${B.tilesPer(b)}`);
 }
 console.log('ok');

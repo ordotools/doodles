@@ -197,7 +197,7 @@ git commit -m "Give tile bands a spacing and a shift, derived for old borders (s
     - `U = units[k].unit`, times `len / units[k].len` on the top of an arched card (k = 1, shape ≠ 'square');
     - `R = drawnSpace(b, U, w) × U`, `q = tilesPer(b)`, `off = b.shift === 'between' ? q/2 : 0`;
     - tiles = `tileGrid(w/2, len − w/2, mid, R/q, off)`, minus any tile whose extent `[s − L/2, s + L/2]` overlaps a cut. Runs are not refitted, so bands keep the grid through a piece.
-    - Each tile draws at `walker(seg).at(s)` with `draw(L, i, a)`, where `i = ((k + Math.floor(off)) % 4 + 4) % 4`. Links (`under`) go first in their own pass, as now.
+    - Each tile draws at `walker(seg).at(s)` with `draw(L, i, a)`, where `i = ((k + base) % 4 + 4) % 4`, base 1 when only the second shape turns every other, else 0. *(Corrected in review: the original `k + floor(off)` cancelled the shift, so Between did nothing on bands repeating over 2 or 4 tiles. The drawn spacing is also chosen once per band from the nominal unit, not per side.)* Links (`under`) go first in their own pass, as now.
   - **Frieze:** the bottom side's unit and anchor, with `{ el: z.el, w: SCALE.frieze × 0.86, density: 0.5, shift: 'on' }` and its `naturalSpace`, on `[x0, x1]` (the ends ease).
   - **Divider:** the innermost band's `space`/`shift`, the unit `SCALE.unit × u × width`, and `tileGrid(w/2, h − w/2, h/2, …)`.
 

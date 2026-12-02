@@ -632,16 +632,18 @@
   const minTile = b => (b.el === 'shapes' ? 0.99 * maxSize(b) : (MOTIFS[b.el] || MOTIFS.plain).min);
   const naturalSpace = b => snapSpace(naturalTile(b) * b.w * tilesPer(b) / SCALE.unit);
   // The spacing a band draws at with unit U px and width wPx: its own, stepped wider until its tiles don't overlap
+  // Past 4 it may go on to 6 and 8 (still on the grid), which two alternating shapes on a wide band need.
+  const DRAWN = [...SPACES, 6, 8];
   function drawnSpace(b, U, wPx) {
     let i = SPACES.indexOf(b.space ?? naturalSpace(b));
     if (i < 0) i = SPACES.indexOf(naturalSpace(b));
-    while (i < SPACES.length - 1 && SPACES[i] * U / tilesPer(b) < minTile(b) * wPx) i++;
-    return SPACES[i];
+    while (i < DRAWN.length - 1 && DRAWN[i] * U / tilesPer(b) < minTile(b) * wPx) i++;
+    return DRAWN[i];
   }
-  // Per side at inset cRef: its length, its unit (p stretched so a whole number fit) and its middle point
+  // Per side at inset cRef: its length, its unit (p stretched so a whole number fit), its middle point and p itself
   const sideUnits = (shape, W, H, cRef, p) => sides(shape, W, H, cRef).map(seg => {
     const wk = walker(seg), len = wk.len, [x, y] = wk.at(len / 2);
-    return { unit: len / Math.max(1, rnd(len / p)), len, at: [x, y] };
+    return { unit: len / Math.max(1, rnd(len / p)), len, at: [x, y], p };
   });
   // Whole tiles of length t on [a, b], tile k centred where psi = k, psi = (s - mid) / t - off. On the grid through the
   // middle; over the last 2t at each end psi eases (by at most half a tile, so lengths stay within a quarter) so tile
@@ -657,7 +659,7 @@
     const xs = [a, a + Z, b - Z, b], ps = [A, raw(a + Z), raw(b - Z), Bk]; // psi is linear between these knots
     const inv = v => { let j = 0; while (j < 2 && v > ps[j + 1]) j++; return xs[j] + (v - ps[j]) * (xs[j + 1] - xs[j]) / (ps[j + 1] - ps[j]); };
     const out = [];
-    for (let k = A + 0.5; k < Bk; k++) { const s0 = inv(k - 0.5), s1 = inv(k + 0.5); out.push({ s: inv(k), L: s1 - s0, k: Math.round(k) }); }
+    for (let k = A + 0.5; k < Bk; k++) { const s0 = inv(k - 0.5), s1 = inv(k + 0.5); out.push({ s: (s0 + s1) / 2, L: s1 - s0, k: Math.round(k) }); } // centred between its edges, so tiles touch
     return out;
   }
   // A curl where a band stops at a piece: from the collar p, heading dir (unit, towards the piece), a short bend out to
@@ -1081,9 +1083,12 @@
 
   // Band b's tiles along seg with unit U px, centred on s = mid, from a to z, as drawn: [{ s, L, i }]. i counts from the
   // element On puts on the middle, mod 4, so whatever alternates over 2 or 4 tiles mirrors about the middle.
-  function bandTiles(b, w, U, mid, a, z) {
-    const q = tilesPer(b), off = b.shift === 'between' ? q / 2 : 0, fo = Math.floor(off);
-    return tileGrid(a, z, mid, drawnSpace(b, U, w) * U / q, off).map(x => ({ s: x.s, L: x.L, i: (((x.k + fo) % 4) + 4) % 4 }));
+  // space: the band's drawn spacing, chosen once from the nominal unit so every side draws alike. On puts element 0 on the
+  // middle (element 1 when only the second shape turns every other: a B is the only middle that mirrors); Between
+  // moves by half a repeat, which for 2 or 4 tiles brings the next kind of element onto the middle.
+  function bandTiles(b, w, U, mid, a, z, space) {
+    const q = tilesPer(b), off = b.shift === 'between' ? q / 2 : 0, base = b.el === 'shapes' && alt(b.shape2) && !alt(b.shape) ? 1 : 0;
+    return tileGrid(a, z, mid, space * U / q, off).map(x => ({ s: x.s, L: x.L, i: (((x.k + base) % 4) + 4) % 4 }));
   }
   // Tiles along seg. Links (under) go down first in their own pass, so no shape is ever crossed by its neighbour's links.
   function drawTiles(seg, tiles, M, w, colors, Q) {
@@ -1099,10 +1104,10 @@
   // cuts: per side, [s0, s1] gaps round pieces; tiles they touch are left out and the rest stay on the grid.
   // units: from borderUnits. On an arched top every band holds the same number of units, so they line up by angle.
   function motifRing(shape, W, H, c, w, b, colors, blocks, Q, cuts = [[], [], [], []], units = sideUnits(shape, W, H, c, SCALE.unit * w / b.w)) {
-    const segs = sides(shape, W, H, c), sy = segs[1][0][1], M = tileOf(b);
+    const segs = sides(shape, W, H, c), sy = segs[1][0][1], M = tileOf(b), space = drawnSpace(b, units[0].p, w);
     let o = segs.map((seg, k) => {
       const len = walker(seg).len, U = units[k].unit * (k === 1 && shape !== 'square' ? len / units[k].len : 1);
-      const tiles = bandTiles(b, w, U, nearestS(seg, units[k].at), w / 2, len - w / 2).filter(x => !cuts[k].some(([c0, c1]) => x.s + x.L / 2 > c0 && x.s - x.L / 2 < c1));
+      const tiles = bandTiles(b, w, U, nearestS(seg, units[k].at), w / 2, len - w / 2, space).filter(x => !cuts[k].some(([c0, c1]) => x.s + x.L / 2 > c0 && x.s - x.L / 2 < c1));
       return drawTiles(seg, tiles, M, w, colors, Q);
     }).join('');
     const which = Array.isArray(blocks) ? blocks : [blocks, blocks, blocks, blocks];
@@ -1176,7 +1181,7 @@
       farea = `M${f(x0)},${f(y0)}H${f(x1)}V${f(y0 + fb)}H${f(x0)}Z`;
       s += groundSVG(z, pal, farea, `M${f(x0)},${f(y0 + e)}H${f(x1)}`, `M${f(x0)},${f(y0 + fb - e)}H${f(x1)}`, idp, u, use);
       const line = [[x0, y0 + fb / 2], [x1, y0 + fb / 2]], fz = { el: z.el, w: SCALE.frieze * 0.86, density: 0.5, shift: 'on' }; // on the bottom side's unit
-      s += `<g${S}>${PATH_ELEMENTS.includes(z.el) ? pathOne({ ...BAND, el: z.el, size: 0.7 }, line, w, c, Q) : drawTiles(line, bandTiles(fz, w, units[3].unit, nearestS(line, units[3].at), 0, x1 - x0), M, w, c, Q)}</g>`;
+      s += `<g${S}>${PATH_ELEMENTS.includes(z.el) ? pathOne({ ...BAND, el: z.el, size: 0.7 }, line, w, c, Q) : drawTiles(line, bandTiles(fz, w, units[3].unit, nearestS(line, units[3].at), 0, x1 - x0, drawnSpace(fz, units[3].p, w)), M, w, c, Q)}</g>`;
       if (z.el === 'rope') use.rope = true;
       s += `<path d="M${f(x0)},${f(y0)}H${f(x1)}" stroke="${rc}" stroke-width="${f(rw)}"/>`;
     }
@@ -1226,7 +1231,7 @@
         const area = `M${f(x)},${f(y)}h${f(w)}v${f(h)}h${f(-w)}Z`, e = 0.0012 * u;
         const g = groundSVG(b, pal, area, `M${f(x + e)},${f(y)}v${f(h)}`, `M${f(x + w - e)},${f(y)}v${f(h)}`, idp, u, use);
         const M = tileOf(b), seg = [[x + w / 2, y], [x + w / 2, y + h]]; // a fresh M per divider: each carries its own shape defs
-        const o = drawTiles(seg, bandTiles(b, w, SCALE.unit * u * width, h / 2, w / 2, h - w / 2), M, w, c, Q);
+        const p = SCALE.unit * u * width, o = drawTiles(seg, bandTiles(b, w, p, h / 2, w / 2, h - w / 2, drawnSpace(b, p, w)), M, w, c, Q);
         const defs = fxDefs(fx, u, idp, use);
         return (defs ? `<defs>${defs}</defs>` : '') + g + `<g${fx.shadow > 0 ? ` filter="url(#${idp}-ds)"` : ''}>${o}</g>` + line(x, y, h) + line(x + w, y, h);
       },
