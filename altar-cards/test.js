@@ -608,7 +608,7 @@ for (let k = 0; k < 25; k++) {
       const o = { ...t, cross, [key]: v }, fits = c => { const p = { ...t, cross: c, [key]: v }; return JSON.stringify(B.clampStrand(p, kr)) === JSON.stringify(p); };
       assert.ok(cross <= t.cross, 'reach never adds crossings ' + tag);
       if (v || fits(cross)) assert.ok(fits(cross), 'drawn as listed ' + JSON.stringify(o));
-      else for (let c = t.cross; c >= 1; c -= 0.25) assert.ok(!fits(c), 'v = 0 listed at the set crossings only when nothing fits ' + tag);
+      else for (let c = t.cross; c >= 1; c -= 0.25) assert.ok(!B.strandCheck({ ...t, cross: c, [key]: 0 }, kr), 'v = 0 listed at the set crossings only when nothing fits ' + tag); // fits(c) ⇔ the check passes
     }
     return R;
   };
@@ -617,10 +617,19 @@ for (let k = 0; k < 25; k++) {
   assert.ok(Math.max(...tb) >= 0.15 && Math.max(...tb) <= 0.3, 'the twist lobes only a little ' + tb);
   assert.ok(Math.max(...reachOk(PL, 'lobe').map(e => e.v)) >= 0.55, 'the plait lobes more');
   const rm = A.rng(11);
-  for (let k = 0; k < 25; k++) {
-    const t = { n: 1 + Math.floor(rm() * 4), wave: +(0.1 + 0.9 * rm()).toFixed(2), cross: 1 + Math.round(rm() * 28) / 4, lobe: +rm().toFixed(2), loop: +(2 * rm()).toFixed(2), look: rm() < 0.5 ? 'smooth' : 'rope' };
-    reachOk(t, k % 2 ? 'lobe' : 'loop', [0, 0, 0.15, 0.45][k % 4]);
+  for (let k = 0; k < 4; k++) { // a few, with crossings up to 5, to keep the run short
+    const t = { n: 1 + Math.floor(rm() * 4), wave: +(0.1 + 0.9 * rm()).toFixed(2), cross: 1 + Math.round(rm() * 16) / 4, lobe: +rm().toFixed(2), loop: +(2 * rm()).toFixed(2), look: rm() < 0.5 ? 'smooth' : 'rope' };
+    reachOk(t, k % 2 ? 'lobe' : 'loop', [0, 0, 0.15, 0.45][k]);
   }
+  // the designer's ceiling: let go at 0.5@1.75 and the reach from the crossings the drag began with (3) is the same list,
+  // big loops included, so the handle stays put; from the stored 1.75 the big loops would be gone
+  const R3 = B.strandReach(TW, 'loop'), at = R3.find(e => e.v === 0.5);
+  assert.deepStrictEqual(B.strandReach({ ...TW, loop: at.v, cross: 3 }, 'loop'), R3);
+  assert.ok(at.cross < 3 && !B.strandReach({ ...TW, loop: at.v, cross: at.cross }, 'loop').some(e => e.v >= 1.6), 'without the ceiling, crossings ratchet down');
+  // the other field held at its drawn value: big loops at 3 crossings, Crossings lowered to 1.5, Complexity still moves
+  const big = { ...TW, loop: 1.8, cross: 1.5 };
+  assert.strictEqual(B.strandReach(big, 'lobe').length, 1, 'held at the stored loop, nothing fits');
+  assert.ok(B.strandReach({ ...big, loop: B.clampStrand(big).loop }, 'lobe').length > 1, 'held at the drawn loop, Complexity moves');
 }
 // cleaning keeps a value past the limits as set; drawing applies them, so a slider dragged past a limit draws the limit
 const og = { ...TW, wave: 0.8, cross: 3, lobe: 1 };

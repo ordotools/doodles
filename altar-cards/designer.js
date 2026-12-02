@@ -3,6 +3,9 @@
 const dsec = $('#designer'), dview = $('#dview'), dPaper = $('#dpaper');
 let dFace = '', dFaceW = 0, dFaceH = 0, dCrop = null, dTok = 0, dSettle = 0;
 let dReach = null; // Complexity or Loops reach, kept for one drag
+// { band, cross, sig }: the crossings Complexity and Loops started from on this band, kept while the strand stays as they
+// left it (sig), so letting go and dragging again uses the same reach: no jump, and crossings don't ratchet down
+let dCeil = null;
 let dOpen = false, dSnap = null, dWhich = 'side', dVB = null, dRaf = 0, dStep = -1, dSeed0 = 0, dEdited = false, dBand = 0, dDirty = true;
 
 const dSheet = () => geometry().sheets.find(s => s.page === dWhich);
@@ -215,10 +218,17 @@ function presetBand(b, p) {
 const presetStrand = (b, p) => ({ ...b, el: 'strands', strand: structuredClone(p.strand), curve: b.curve === 'swag' ? 'straight' : b.curve });
 // the outline's share of the band, rounded as strandLayout rounds it, for the limits
 const strandKr = b => Math.round(0.005 * state.border.spec.fx.keyline / (b.w * state.border.width) * 20) / 20;
-// Complexity and Loops slide over what can be drawn (Border.strandReach), placed at the value drawn now; nothing fits: off
+const strandSig = t => [t.n, t.wave, t.cross, t.lobe, t.loop, t.look].join();
+// what Complexity or Loops (key) slides over: the other held at its drawn value, from the ceiling's crossings while it holds
+function reachFor(b, key) {
+  const kr = strandKr(b), other = key === 'lobe' ? 'loop' : 'lobe', held = dCeil && dCeil.band === dBand && dCeil.sig === strandSig(b.strand);
+  const t = { ...b.strand, cross: held ? dCeil.cross : b.strand.cross, [other]: Border.clampStrand(b.strand, kr)[other] };
+  return { R: Border.strandReach(t, key, kr), other, t, held };
+}
+// Complexity and Loops step through what can be drawn (Border.strandReach), placed at the value drawn now; nothing fits: off
 function reachSlider(label, b, P, key, ends) {
-  const R = Border.strandReach(b.strand, key, strandKr(b)), now = Border.clampStrand(b.strand, strandKr(b))[key];
-  const i = R.reduce((a, e, k) => (Math.abs(e.v - now) < Math.abs(R[a].v - now) ? k : a), 0), html = dSlider(label, P + 'strand.' + key, R.length > 1 ? i / (R.length - 1) : 0, 0, 1, 0.01, ends);
+  const { R } = reachFor(b, key), now = Border.clampStrand(b.strand, strandKr(b))[key];
+  const i = R.reduce((a, e, k) => (Math.abs(e.v - now) < Math.abs(R[a].v - now) ? k : a), 0), html = dSlider(label, P + 'strand.' + key, i, 0, R.length - 1, 1, ends);
   return R.length > 1 ? html : html.replace('<input', '<input disabled');
 }
 // a Strands band's own controls: how many, how high, how often they cross, their lobes and loops, and how they draw
@@ -319,12 +329,18 @@ dctl.addEventListener('input', e => {
   if (el.type !== 'range' || !el.dataset.sp) return;
   let v = el.dataset.neg != null ? -el.value : +el.value;
   const rk = el.dataset.sp.match(/^bands\.(\d+)\.strand\.(lobe|loop)$/);
-  if (rk) { // a position over what can be drawn, from the crossings the drag started with; stores what it draws
-    const b = state.border.spec.bands[rk[1]];
-    dReach ||= Border.strandReach(b.strand, rk[2], strandKr(b));
-    const r = dReach[Math.round(v * (dReach.length - 1))];
+  if (rk) { // a step through what can be drawn; stores what it draws, the other field included
+    const b = state.border.spec.bands[rk[1]], P = `bands.${rk[1]}.strand.`;
+    if (!dReach) {
+      const { R, other, t, held } = reachFor(b, rk[2]);
+      if (!held) dCeil = { band: dBand, cross: b.strand.cross };
+      setK(state.border.spec, P + other, t[other]);
+      dReach = R;
+    }
+    const r = dReach[v];
     setK(state.border.spec, el.dataset.sp, r.v);
-    setK(state.border.spec, `bands.${rk[1]}.strand.cross`, r.cross);
+    setK(state.border.spec, P + 'cross', r.cross);
+    dCeil.sig = strandSig(b.strand);
     dTouched();
     redrawDesigner(false);
     return;
@@ -343,7 +359,7 @@ dctl.addEventListener('input', e => {
 dctl.addEventListener('change', e => {
   const el = e.target, sp = state.border.spec;
   dReach = null;
-  if (el.name === 'dband') { dBand = +el.value; redrawDesigner(true); return; }
+  if (el.name === 'dband') { dBand = +el.value; dCeil = null; redrawDesigner(true); return; }
   if (el.name === 'dpkind') { dAddKind = el.value; return; }
   if (el.name === 'dpat') { dAddAt = el.value; return; }
   if (el.name === 'dpalette') { applyPalette(el.value); commit(); dcTiles(); syncControls(); redrawDesigner(true); return; }
