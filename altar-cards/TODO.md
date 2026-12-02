@@ -24,7 +24,12 @@
 - [ ] A shared library of palettes and borders that others can use, so good designs can be shared. For now a generated palette belongs to one set (see `docs/superpowers/specs/2026-12-01-colour-design.md`, Non-goals). Revisit after the colour work: naming, saving, and how people share and find palettes.
 - [ ] On the altar, draw the frames with the set's real mat and moulding widths.
 
+- [ ] Corner loops, later: strands acting independently at a corner (one looping out, one in).
+- [ ] Corner loops, later: the loop weaving round the outer bands instead of lying on top.
+- [ ] Clean corners for repeating-pattern bands (dots, beads, meander, chevrons, Shapes): a mitre or a turning meander.
+
 ## Done
+- [x] Corner loops: path bands run unbroken round the corners, looping or knotting where there's room.
 - [x] Rhythm: every pattern on a border on one common unit (tiles, Shapes, frieze, divider, paths, rope, plait, vine, strands).
 - [x] Painted borders, rope, plait and scrolling vine, and the border designer with saved borders.
 - [x] One-frame center card with an ornament, line or gap between columns (now the default).

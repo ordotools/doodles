@@ -271,6 +271,8 @@ function dBuildControls() {
     (b.el === 'shapes' && b.links !== 'none' ? dSwatches('Links', P + 'link', b.link) : '') +
     `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
     (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'two' : 'three')}</div>` +
+      // the radio writes a string; cleanBand turns it back into 0, 1 or 2
+      `<div class="field"><span class="lbl">Corners</span>${dTiles(P + 'loop', String(b.loop ?? 1), [['0', 'Off'], ['1', 'Loop'], ['2', 'Knot']], 'three')}</div>` +
       (b.curve !== 'straight' ? dSlider('Waves', P + 'pathSpace', Border.PATH_SPACES.indexOf(b.pathSpace ?? Border.naturalPath(b)), -(Border.PATH_SPACES.length - 1), 0, 1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
     // a strands band stepped out to 6 or 8 shows as Wide

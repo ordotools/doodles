@@ -129,7 +129,7 @@ In order. Each item makes the next one easier.
 
 Agreed with the user on 2026-12-01. There are four projects, done in order, each in its own chat. A project with a design goes straight to planning. The others start by talking it through, beginning from the decisions recorded here.
 
-### 1. Proportions: designed
+### 1. Proportions: built
 Design: `docs/superpowers/specs/2026-12-01-proportions-design.md`.
 - The √2 matched set is the default: two framed and matted side cards, side by side, exactly cover the framed and matted center card.
 - Custom sizes remain as a toggle, for antique frames.
@@ -183,6 +183,9 @@ Talked through on 2026-12-02. The user: *"they just look bland and don't really 
 
 ### 5. Rhythm: designed; Part 1 and Part 2 built
 Design: `docs/superpowers/specs/2026-12-02-rhythm-design.md`. Part 1 (the unit, tile and Shapes bands, frieze, divider, pieces, designer) plan: `docs/superpowers/plans/2026-12-02-rhythm-part1-tiles.md`. Part 2 (path bands on the unit: Spacing, Shift and Waves) plan: `docs/superpowers/plans/2026-12-02-rhythm-part2-paths.md`. Both built. The user: *"I would like the patterns to have proportional spacing so that they can be shifted at a common unit and always line up on top, below or between each other."*
+
+### 6. Corner loops: designed and built
+Design: `docs/superpowers/specs/2026-12-02-corner-loops-design.md`. Plan: `docs/superpowers/plans/2026-12-02-corner-loops.md`. The user: *"I think all of them just don't join up, especially the ropes."* Path bands now run as one ring, looping (or knotting) at the corners, with smooth bends where there's no room. Left for later: strands acting independently at a corner, the loop weaving round the outer bands, and clean corners for repeating-pattern bands.
 
 ## How these were measured
 

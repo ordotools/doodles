@@ -1039,4 +1039,10 @@ for (let s = 0; s < 200; s++) for (const shape of ['square', 'round']) {
   assert.strictEqual(clips(svg(two)), loops(two));
   assert.ok(loops(two) >= 4, 'the inner band loops');
 }
+
+// corner loops: the designer offers Corners: Off · Loop · Knot on path bands
+{
+  const src = require('fs').readFileSync(__dirname + '/designer.js', 'utf8');
+  assert.ok(/'loop'.*\[\['0', 'Off'\], \['1', 'Loop'\], \['2', 'Knot'\]\]/.test(src), 'designer has Corners: Off · Loop · Knot');
+}
 console.log('ok');
