@@ -767,4 +767,24 @@ for (const w of B.SCALE.bands) for (const size of [0.3, 0.7, 1]) for (const o of
   const b = { el: 'shapes', w, density: 0.5, space: 0.25, links: 'none', shape: { kind: 'circle', size, level: 1, turn: 'text' }, ...o }, U = B.SCALE.unit * 300;
   assert.ok(B.drawnSpace(b, U, w * 300) * U / B.tilesPer(b) >= B.minTile(b) * w * 300 - 1e-9, `no overlap at w ${w} size ${size} q ${B.tilesPer(b)}`);
 }
+// path phase: on the grid through the middle, whole at both corners, easing smoothly by at most a quarter
+const ph0 = B.pathPhase(103, 51.5, 10, 0);
+assert.deepStrictEqual([ph0.at(0), ph0.at(103)].map(v => +v.toFixed(9)), [-5, 5]);
+for (let s = 30; s <= 73; s += 0.5) assert.ok(Math.abs(ph0.at(s) - (s - 51.5) / 10) < 1e-9, 'on the grid away from the ends');
+for (let s = 0; s <= 103; s += 0.25) {
+  assert.ok(ph0.d(s) >= 0.075 - 1e-9 && ph0.d(s) <= 0.125 + 1e-9, 'pace within a quarter');
+  assert.ok(Math.abs(ph0.at(s) + ph0.at(103 - s)) < 1e-9, 'symmetric about the middle');
+  assert.ok(Math.abs(ph0.inv(ph0.at(s)) - s) < 1e-6, 'inverse');
+}
+assert.ok(Math.abs(ph0.d(0) - 0.1) < 1e-9 && Math.abs(ph0.at(-5) - (-5.5)) < 1e-9, 'carries on in a straight line past the corner');
+const phB = B.pathPhase(103, 51.5, 10, 0.5); // Between: half a period over, whole at the ends, still mirrored
+assert.ok(Math.abs(phB.at(51.5) + 0.5) < 1e-9 && Number.isInteger(+phB.at(0).toFixed(9)) && Number.isInteger(+phB.at(103).toFixed(9)));
+assert.ok([0, 10, 37, 51.5].every(s => Math.abs(phB.at(s) + phB.at(103 - s) + 1) < 1e-9));
+const phS = B.pathPhase(25, 12.5, 10, 0.5); // a short side shares its periods evenly
+assert.ok(phS.at(0) === 0 && Number.isInteger(phS.at(25)) && phS.at(25) >= 2 && isFinite(phS.inv(1)));
+assert.ok(Math.abs(ph0.from(40).at(3) - ph0.at(43)) < 1e-12 && Math.abs(ph0.from(40).inv(ph0.at(43)) - 3) < 1e-6);
+const wp = B.wholePhase(600, 130);
+assert.deepStrictEqual([wp.at(600), wp.t], [5, 120]);
+const sg = B.sideGrid(B.sides('square', 700, 900, 20)[1], 1, 'square', B.sideUnits('square', 700, 900, 20, 14.4));
+assert.ok(Math.abs(sg.len - 660) < 1e-6 && Math.abs(sg.U - 660 / 46) < 1e-9 && Math.abs(sg.mid - 330) < 1e-6);
 console.log('ok');

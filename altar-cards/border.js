@@ -662,6 +662,44 @@
     for (let k = A + 0.5; k < Bk; k++) { const s0 = inv(k - 0.5), s1 = inv(k + 0.5); out.push({ s: (s0 + s1) / 2, L: s1 - s0, k: Math.round(k) }); } // centred between its edges, so tiles touch
     return out;
   }
+  // A phase: how many periods along a side at s. at(s) in periods, d(s) its slope, inv(v) the s where at = v, from(a) the
+  // same seen from a. Past [0, len] it runs straight on with the end slopes. t is the nominal period in px.
+  function phaseOf(len, t, at0, d0, inv0) {
+    const A = at0(0), Bv = at0(len), dA = d0(0), dB = d0(len);
+    const ph = {
+      t,
+      at: s => s < 0 ? A + s * dA : s > len ? Bv + (s - len) * dB : at0(s),
+      d: s => s < 0 ? dA : s > len ? dB : d0(s),
+      inv: v => v <= A ? (v - A) / dA : v >= Bv ? len + (v - Bv) / dB : inv0(v),
+      from: a => ({ t, at: s => ph.at(s + a), d: s => ph.d(s + a), inv: v => ph.inv(v) - a, from: b => ph.from(a + b) })
+    };
+    return ph;
+  }
+  // Path phase on [0, len]: on the grid through mid (period t, shifted off periods), whole at both ends. Over the last 3t
+  // at each end it eases (smoothstep, by at most half a period, so pace stays within a quarter). A short side shares evenly.
+  function pathPhase(len, mid, t, off) {
+    const raw = s => (s - mid) / t - off;
+    if (len < 6 * t) {
+      const n = Math.max(1, Math.round(len / t));
+      return phaseOf(len, t, s => n * s / len, () => n / len, v => v * len / n);
+    }
+    const Z = 3 * t, dA = rnd(raw(0)) - raw(0), dB = rnd(raw(len)) - raw(len);
+    const g = x => x >= 1 ? 0 : 1 - x * x * (3 - 2 * x), gd = x => x >= 1 ? 0 : -6 * x * (1 - x);
+    const at = s => raw(s) + dA * g(s / Z) + dB * g((len - s) / Z);
+    const d = s => 1 / t + dA * gd(s / Z) / Z - dB * gd((len - s) / Z) / Z;
+    const inv = v => { let lo = 0, hi = len; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (at(m) < v) lo = m; else hi = m; } return (lo + hi) / 2; };
+    return phaseOf(len, t, at, d, inv);
+  }
+  // Today's path phase: a whole number of periods n = round(len / P), evenly spaced
+  function wholePhase(len, P) {
+    const n = Math.max(1, rnd(len / P));
+    return phaseOf(len, len / n, s => n * s / len, () => n / len, v => v * len / n);
+  }
+  // Per side k: its length, its unit (stretched on a non-square top) and the s of its middle
+  function sideGrid(seg, k, shape, units) {
+    const len = walker(seg).len;
+    return { len, U: units[k].unit * (k === 1 && shape !== 'square' ? len / units[k].len : 1), mid: nearestS(seg, units[k].at) };
+  }
   // A curl where a band stops at a piece: from the collar p, heading dir (unit, towards the piece), a short bend out to
   // side (+1/-1) and then a logarithmic spiral turning further out. Sized by the band width w, inside the band.
   function voluteGeom(p, dir, side, w) {
@@ -1106,8 +1144,8 @@
   function motifRing(shape, W, H, c, w, b, colors, blocks, Q, cuts = [[], [], [], []], units = sideUnits(shape, W, H, c, SCALE.unit * w / b.w)) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1], M = tileOf(b), space = drawnSpace(b, units[0].p, w);
     let o = segs.map((seg, k) => {
-      const len = walker(seg).len, U = units[k].unit * (k === 1 && shape !== 'square' ? len / units[k].len : 1);
-      const tiles = bandTiles(b, w, U, nearestS(seg, units[k].at), w / 2, len - w / 2, space).filter(x => !cuts[k].some(([c0, c1]) => x.s + x.L / 2 > c0 && x.s - x.L / 2 < c1));
+      const { len, U, mid } = sideGrid(seg, k, shape, units);
+      const tiles = bandTiles(b, w, U, mid, w / 2, len - w / 2, space).filter(x => !cuts[k].some(([c0, c1]) => x.s + x.L / 2 > c0 && x.s - x.L / 2 < c1));
       return drawTiles(seg, tiles, M, w, colors, Q);
     }).join('');
     const which = Array.isArray(blocks) ? blocks : [blocks, blocks, blocks, blocks];
@@ -1238,7 +1276,7 @@
     };
   }
 
-  const API = { onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
