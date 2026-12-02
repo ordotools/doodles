@@ -598,6 +598,30 @@ for (let k = 0; k < 25; k++) {
   assert.deepStrictEqual(B.clampStrand(t, kr), t, 'clamping is idempotent');
   if (!kr) alt(t);
 }
+// Complexity and Loops run over what can be drawn: each value with the most crossings (up to the set ones) it fits at;
+// loop sizes that close up are skipped
+{
+  const reachOk = (t, key, kr = 0) => {
+    const R = B.strandReach(t, key, kr), tag = key + ' ' + JSON.stringify(t);
+    assert.ok(R.length >= 1 && R[0].v === 0 && R.every((e, k) => !k || e.v > R[k - 1].v), 'reach ascends from 0 ' + tag);
+    for (const { v, cross } of R) {
+      const o = { ...t, cross, [key]: v }, fits = c => { const p = { ...t, cross: c, [key]: v }; return JSON.stringify(B.clampStrand(p, kr)) === JSON.stringify(p); };
+      assert.ok(cross <= t.cross, 'reach never adds crossings ' + tag);
+      if (v || fits(cross)) assert.ok(fits(cross), 'drawn as listed ' + JSON.stringify(o));
+      else for (let c = t.cross; c >= 1; c -= 0.25) assert.ok(!fits(c), 'v = 0 listed at the set crossings only when nothing fits ' + tag);
+    }
+    return R;
+  };
+  const tl = reachOk(TW, 'loop').map(e => e.v), tb = reachOk(TW, 'lobe').map(e => e.v);
+  assert.ok(!tl.some(v => v > 0.75 && v < 1.6) && tl.some(v => v >= 1.6), 'loops skip the sizes that close up ' + tl);
+  assert.ok(Math.max(...tb) >= 0.15 && Math.max(...tb) <= 0.3, 'the twist lobes only a little ' + tb);
+  assert.ok(Math.max(...reachOk(PL, 'lobe').map(e => e.v)) >= 0.55, 'the plait lobes more');
+  const rm = A.rng(11);
+  for (let k = 0; k < 25; k++) {
+    const t = { n: 1 + Math.floor(rm() * 4), wave: +(0.1 + 0.9 * rm()).toFixed(2), cross: 1 + Math.round(rm() * 28) / 4, lobe: +rm().toFixed(2), loop: +(2 * rm()).toFixed(2), look: rm() < 0.5 ? 'smooth' : 'rope' };
+    reachOk(t, k % 2 ? 'lobe' : 'loop', [0, 0, 0.15, 0.45][k % 4]);
+  }
+}
 // cleaning keeps a value past the limits as set; drawing applies them, so a slider dragged past a limit draws the limit
 const og = { ...TW, wave: 0.8, cross: 3, lobe: 1 };
 assert.deepStrictEqual(stb({ strand: og }).bands[0].strand, og, 'lobe 1 survives cleaning');

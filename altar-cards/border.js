@@ -372,6 +372,25 @@
     if (!STRAND_MEMO.has(key)) STRAND_MEMO.set(key, limitStrand(o, kr));
     return { ...STRAND_MEMO.get(key) };
   }
+  // The values of key ('lobe' or 'loop') that draw as set, ascending on the 0.05 grid, each with the most crossings it
+  // fits at, from t.cross down to 1 in quarters: what Complexity and Loops run over. Sizes that fit nowhere (loops that
+  // close up) are left out; v = 0 always leads, at t.cross when nothing fits. Memoized on t without key, and kr.
+  const REACH_MEMO = new Map();
+  function strandReach(raw, key, kr = 0) {
+    const t = rangeStrand(raw);
+    for (const k of ['wave', 'cross', 'lobe', 'loop']) t[k] = r2(t[k]);
+    const id = JSON.stringify([key, { ...t, [key]: 0 }, kr]);
+    if (!REACH_MEMO.has(id)) {
+      const out = [];
+      for (let j = 0; j * 0.05 <= (key === 'loop' ? 2 : 1) + 1e-9; j++) {
+        const v = r2(j * 0.05);
+        for (let cross = t.cross; cross >= 1; cross = r2(cross - 0.25)) if (strandCheck({ ...t, cross, [key]: v }, kr)) { out.push({ v, cross }); break; }
+      }
+      if (!out.length || out[0].v) out.unshift({ v: 0, cross: t.cross });
+      REACH_MEMO.set(id, out);
+    }
+    return REACH_MEMO.get(id).map(e => ({ ...e }));
+  }
   function limitStrand(o, kr) {
     if (strandCheck(o, kr)) return o;
     for (let n = o.n; n >= 1; n--) {
@@ -1143,7 +1162,7 @@
     };
   }
 
-  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

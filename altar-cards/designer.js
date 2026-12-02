@@ -2,6 +2,7 @@
 // The border designer: a full view over the desk. It edits state.border.spec through commit(), so undo covers it.
 const dsec = $('#designer'), dview = $('#dview'), dPaper = $('#dpaper');
 let dFace = '', dFaceW = 0, dFaceH = 0, dCrop = null, dTok = 0, dSettle = 0;
+let dReach = null; // Complexity or Loops reach, kept for one drag
 let dOpen = false, dSnap = null, dWhich = 'side', dVB = null, dRaf = 0, dStep = -1, dSeed0 = 0, dEdited = false, dBand = 0, dDirty = true;
 
 const dSheet = () => geometry().sheets.find(s => s.page === dWhich);
@@ -212,13 +213,21 @@ function presetBand(b, p) {
 }
 // a band turned into a ready-made Strands band: its strands change, its colours and width stay; strands never swag
 const presetStrand = (b, p) => ({ ...b, el: 'strands', strand: structuredClone(p.strand), curve: b.curve === 'swag' ? 'straight' : b.curve });
+// the outline's share of the band, rounded as strandLayout rounds it, for the limits
+const strandKr = b => Math.round(0.005 * state.border.spec.fx.keyline / (b.w * state.border.width) * 20) / 20;
+// Complexity and Loops slide over what can be drawn (Border.strandReach), placed at the value drawn now; nothing fits: off
+function reachSlider(label, b, P, key, ends) {
+  const R = Border.strandReach(b.strand, key, strandKr(b)), now = Border.clampStrand(b.strand, strandKr(b))[key];
+  const i = R.reduce((a, e, k) => (Math.abs(e.v - now) < Math.abs(R[a].v - now) ? k : a), 0), html = dSlider(label, P + 'strand.' + key, R.length > 1 ? i / (R.length - 1) : 0, 0, 1, 0.01, ends);
+  return R.length > 1 ? html : html.replace('<input', '<input disabled');
+}
 // a Strands band's own controls: how many, how high, how often they cross, their lobes and loops, and how they draw
 function strandControls(b, P) {
   if (b.el !== 'strands') return '';
   const t = b.strand;
   return dSlider('Strands', P + 'strand.n', t.n, 1, 4, 1, ['One', 'Four']) + dSlider('Wave height', P + 'strand.wave', t.wave, 0.1, 1, 0.01, ['Flat', 'Full']) +
-    dSlider('Crossings', P + 'strand.cross', t.cross, 1, 8, 0.25, ['Few', 'Many']) + dSlider('Complexity', P + 'strand.lobe', t.lobe, 0, 1, 0.01, ['Simple', 'Lobed']) +
-    dSlider('Loops', P + 'strand.loop', t.loop, 0, 2, 0.01, ['None', 'Big']) +
+    dSlider('Crossings', P + 'strand.cross', t.cross, 1, 8, 0.25, ['Few', 'Many']) + reachSlider('Complexity', b, P, 'lobe', ['Simple', 'Lobed']) +
+    reachSlider('Loops', b, P, 'loop', ['None', 'Big']) +
     `<div class="field"><span class="lbl">Look</span>${dTiles(P + 'strand.look', t.look, [['smooth', 'Smooth'], ['rope', 'Rope']], 'two')}</div>`;
 }
 // a Shapes band's own controls: each shape's kind, size, detail and (for shapes with a top) direction, then the links
@@ -309,6 +318,17 @@ dctl.addEventListener('input', e => {
   const el = e.target;
   if (el.type !== 'range' || !el.dataset.sp) return;
   let v = el.dataset.neg != null ? -el.value : +el.value;
+  const rk = el.dataset.sp.match(/^bands\.(\d+)\.strand\.(lobe|loop)$/);
+  if (rk) { // a position over what can be drawn, from the crossings the drag started with; stores what it draws
+    const b = state.border.spec.bands[rk[1]];
+    dReach ||= Border.strandReach(b.strand, rk[2], strandKr(b));
+    const r = dReach[Math.round(v * (dReach.length - 1))];
+    setK(state.border.spec, el.dataset.sp, r.v);
+    setK(state.border.spec, `bands.${rk[1]}.strand.cross`, r.cross);
+    dTouched();
+    redrawDesigner(false);
+    return;
+  }
   if (/^bands\.\d+\.w$/.test(el.dataset.sp)) { // the slider moves through the scale's steps; a band can only widen into the room the others leave
     const bs = state.border.spec.bands, others = bs.reduce((a, b, i) => a + (i === dBand ? 0 : b.w), 0), W = Border.SCALE.bands;
     let i = v;
@@ -322,6 +342,7 @@ dctl.addEventListener('input', e => {
 });
 dctl.addEventListener('change', e => {
   const el = e.target, sp = state.border.spec;
+  dReach = null;
   if (el.name === 'dband') { dBand = +el.value; redrawDesigner(true); return; }
   if (el.name === 'dpkind') { dAddKind = el.value; return; }
   if (el.name === 'dpat') { dAddAt = el.value; return; }
