@@ -210,6 +210,17 @@ function presetBand(b, p) {
   if (!p.band.shape2) delete o.shape2;
   return o;
 }
+// a band turned into a ready-made Strands band: its strands change, its colours and width stay; strands never swag
+const presetStrand = (b, p) => ({ ...b, el: 'strands', strand: structuredClone(p.strand), curve: b.curve === 'swag' ? 'straight' : b.curve });
+// a Strands band's own controls: how many, how high, how often they cross, their lobes and loops, and how they draw
+function strandControls(b, P) {
+  if (b.el !== 'strands') return '';
+  const t = b.strand;
+  return dSlider('Strands', P + 'strand.n', t.n, 1, 4, 1, ['One', 'Four']) + dSlider('Wave height', P + 'strand.wave', t.wave, 0.1, 1, 0.01, ['Flat', 'Full']) +
+    dSlider('Crossings', P + 'strand.cross', t.cross, 1, 8, 0.25, ['Few', 'Many']) + dSlider('Complexity', P + 'strand.lobe', t.lobe, 0, 1, 0.01, ['Simple', 'Lobed']) +
+    dSlider('Loops', P + 'strand.loop', t.loop, 0, 2, 0.01, ['None', 'Big']) +
+    `<div class="field"><span class="lbl">Look</span>${dTiles(P + 'strand.look', t.look, [['smooth', 'Smooth'], ['rope', 'Rope']], 'two')}</div>`;
+}
 // a Shapes band's own controls: each shape's kind, size, detail and (for shapes with a top) direction, then the links
 function shapeControls(b, P) {
   if (b.el !== 'shapes') return '';
@@ -231,9 +242,12 @@ function dBuildControls() {
     `<div class="dpair"><button data-act="add"${n >= 6 ? ' disabled' : ''}>Add a band</button><button data-act="remove"${n <= 1 ? ' disabled' : ''}>Remove</button></div>` +
     `<div class="field"><span class="lbl">Pattern</span>${elTiles(P + 'el', b)}</div>` +
     `<div class="field"><span class="lbl">Shape patterns</span>${dLocalTiles('dpreset', null, Border.SHAPE_BANDS.map(p => [p.id, p.name, dStrip(presetBand(b, p), '60 3 48 18', 64, 24)]), 'els')}</div>` +
+    `<div class="field"><span class="lbl">Strand patterns</span>${dLocalTiles('dspreset', null, Border.STRAND_BANDS.map(p => [p.id, p.name, dStrip(presetStrand(b, p), '60 3 48 18', 64, 24)]), 'els')}</div>` +
     dSlider('Width', P + 'w', Border.SCALE.bands.indexOf(b.w), 0, 6, 1, ['Narrow', 'Wide']) +
-    shapeControls(b, P) +
-    dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches(b.el === 'shapes' ? 'First shape' : 'Main', P + 'fg', b.fg) + dSwatches(b.shape2 ? 'Second shape' : 'Second', P + 'fg2', b.fg2) +
+    shapeControls(b, P) + strandControls(b, P) +
+    dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches(b.el === 'shapes' ? 'First shape' : b.el === 'strands' ? 'First strand' : 'Main', P + 'fg', b.fg) +
+    dSwatches(b.shape2 ? 'Second shape' : b.el === 'strands' ? 'Second strand' : 'Second', P + 'fg2', b.fg2) +
+    (b.el === 'strands' && b.strand.n >= 3 ? '<p class="note">A third strand is paper white and a fourth is gold.</p>' : '') +
     (b.el === 'shapes' && b.links !== 'none' ? dSwatches('Links', P + 'link', b.link) : '') +
     `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
     (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'two' : 'three')}</div>` +
@@ -312,6 +326,7 @@ dctl.addEventListener('change', e => {
   if (el.name === 'dpkind') { dAddKind = el.value; return; }
   if (el.name === 'dpat') { dAddAt = el.value; return; }
   if (el.name === 'dpalette') { applyPalette(el.value); commit(); dcTiles(); syncControls(); redrawDesigner(true); return; }
+  if (el.name === 'dspreset') { sp.bands[dBand] = presetStrand(sp.bands[dBand], Border.STRAND_BANDS.find(p => p.id === el.value)); dTouched(); dDone(); return; }
   if (el.name === 'dpreset') { sp.bands[dBand] = presetBand(sp.bands[dBand], Border.SHAPE_BANDS.find(p => p.id === el.value)); dTouched(); dDone(); return; }
   if (el.name === 'dshape2') {
     const b = sp.bands[dBand];

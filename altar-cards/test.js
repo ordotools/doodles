@@ -608,4 +608,13 @@ assert.ok(B.borderSVG(ropeSt, pal, 'square', 700, 900, 300).svg.includes('-rx)')
   const near = [...B.borderSVG(stop, pal, 'square', 700, 900, 300, 1).svg.matchAll(/translate\(([\d.]+) ([\d.]+)\) rotate/g)].map(m => [+m[1], +m[2]]).filter(([x]) => Math.abs(x - p.x) < 15);
   assert.ok(near.length > 20 && near.every(([, y]) => Math.abs(y - p.y) > p.r), 'rope strands stop short of the piece');
 }
+// ready-made strand patterns: seven, unique, already within the limits, alternating, and they draw
+assert.strictEqual(B.STRAND_BANDS.length, 7);
+assert.strictEqual(new Set(B.STRAND_BANDS.map(p => p.id)).size, 7);
+for (const p of B.STRAND_BANDS) {
+  assert.deepStrictEqual(stb({ strand: p.strand }).bands[0].strand, p.strand, p.id + ' is clean');
+  alt(p.strand);
+}
+assert.ok(B.STRAND_BANDS.find(p => p.id === 'loops').strand.loop > 1, 'Loops really loops');
+assert.ok(B.STRAND_BANDS.find(p => p.id === 'ogee').strand.lobe >= 0.15, 'Ogee twist is really lobed');
 console.log('ok');

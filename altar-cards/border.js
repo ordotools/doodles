@@ -859,6 +859,17 @@
     ['fleur-cross', 'Fleur and cross', sh('fleur', 0.9), sh('cross', 0.45), 'zigzag'],
     ['cross-dot', 'Cross and dot', sh('cross', 0.6), sh('circle', 0.3), 'line'],
   ].map(([id, name, shape, shape2, links = 'none']) => ({ id, name, band: { shape, ...(shape2 ? { shape2 } : {}), links, density: 0.5 } }));
+  // Ready-made Strands bands: the design spike's six and a rope, each already within the limits (and still at a
+  // band's usual outline), so a preset draws as it reads. They set the strands, never colours.
+  const STRAND_BANDS = [
+    ['twist', 'Twist', 2, 0.7, 3, 0, 0],
+    ['plait', 'Plait', 3, 0.8, 3, 0, 0],
+    ['loops', 'Loops', 1, 0.9, 3, 0, 1.9],
+    ['ogee', 'Ogee twist', 2, 0.8, 2.25, 0.25, 0],
+    ['looped-cable', 'Looped cable', 2, 0.9, 2, 0.1, 1.8],
+    ['four-strand', 'Four-strand', 4, 0.85, 2.5, 0.15, 0.1],
+    ['twisted-rope', 'Twisted rope', 2, 0.6, 2, 0, 0, 'rope'],
+  ].map(([id, name, n, wave, cross, lobe, loop, look = 'smooth']) => ({ id, name, strand: { n, wave, cross, lobe, loop, look } }));
   const tileOf = b => (b.el === 'shapes' ? shapeBand(b) : MOTIFS[b.el] || MOTIFS.plain);
 
   // ---------- Border generator ----------
@@ -1124,7 +1135,7 @@
     };
   }
 
-  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandCheck, clampStrand, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandCheck, clampStrand, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
