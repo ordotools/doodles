@@ -236,7 +236,7 @@ function dBuildControls() {
     dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches(b.el === 'shapes' ? 'First shape' : 'Main', P + 'fg', b.fg) + dSwatches(b.shape2 ? 'Second shape' : 'Second', P + 'fg2', b.fg2) +
     (b.el === 'shapes' && b.links !== 'none' ? dSwatches('Links', P + 'link', b.link) : '') +
     `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
-    (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'shapes' : 'three')}</div>` +
+    (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'two' : 'three')}</div>` +
       (b.curve !== 'straight' ? dSlider('Waves', P + 'period', b.period, -8, -1.5, 0.1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
     (['scroll', 'dots', 'beads', 'shapes'].includes(b.el) ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');

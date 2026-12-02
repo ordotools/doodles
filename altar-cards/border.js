@@ -45,7 +45,7 @@
   const STRAND_LOOKS = ['smooth', 'rope'], STRAND = { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' };
   const cleanStrand = raw => {
     const o = obj(raw) || {};
-    return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0, 1, STRAND.wave), cross: Math.round(num(o.cross, 1, 8, STRAND.cross)), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 1, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
+    return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0.1, 1, STRAND.wave), cross: num(o.cross, 1, 8, STRAND.cross), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 2, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
   };
   function cleanBand(raw) {
     const b = obj(raw);

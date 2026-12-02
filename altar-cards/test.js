@@ -526,6 +526,7 @@ assert.ok(B.PATH_ELEMENTS.includes('strands'));
 assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' });
 const sjk = stb({ strand: { n: 9.5, wave: 'x', cross: -2, lobe: 'x', loop: -1, look: 'chain' }, curve: 'swag' });
 assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 1, lobe: 0, loop: 0, look: 'smooth' }); // already within the limits, so Task 3's clamp leaves it
+assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.1, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' });
 assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sjk))), sjk);
 assert.deepStrictEqual(stb({ strand: 'junk' }).bands[0].strand, B.STRAND);
