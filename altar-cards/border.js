@@ -46,7 +46,7 @@
   const STRAND_LOOKS = ['smooth', 'rope'], STRAND = { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' };
   const rangeStrand = raw => {
     const o = obj(raw) || {};
-    return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0.1, 1, STRAND.wave), cross: num(o.cross, 1, 8, STRAND.cross), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 2, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
+    return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0.1, 1, STRAND.wave), cross: num(o.cross, 0.1, 40, STRAND.cross), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 2, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
   };
   const cleanStrand = rangeStrand, STRAND_MEMO = new Map(); // kept as set: only drawing applies the limits
   function cleanBand(raw) {
@@ -266,17 +266,18 @@
   // ---------- Strands: 1-4 strands twisting along the band, with loops and lobes, alternating over and under ----------
   const strandWidth = (n, look) => [0.16, 0.16, 0.13, 0.11][n - 1] * (look === 'rope' ? 1.4 : 1);
   // Strand i of n, in run-local coordinates (x along, +y outward), sampled over t in [-r, len + r]. kw: the strand with its outline.
-  function strandCurves(t, len, w, kw) {
-    const sw = w * strandWidth(t.n, t.look), P0 = 5 * w / t.cross;
+  // With a phase ph the repeats follow it, each loop sized to its local repeat (r is then the largest, at pace 0.75).
+  function strandCurves(t, len, w, kw, ph = null) {
+    const sw = w * strandWidth(t.n, t.look), P0 = ph ? ph.t : 5 * w / t.cross;
     if (len < 0.75 * P0) return null;
-    const P = len / Math.max(1, Math.min(Math.round(len / P0), Math.floor(len / (0.75 * P0))));
-    const A = t.wave * (w / 2 - (kw ?? sw) / 2), r = t.loop * P / (2 * Math.PI), dt = Math.min(0.0375 * w, P / 64) / (1 + t.loop);
+    const P = ph ? P0 : len / Math.max(1, Math.min(Math.round(len / P0), Math.floor(len / (0.75 * P0))));
+    const A = t.wave * (w / 2 - (kw ?? sw) / 2), r = t.loop * P / (ph ? 1.5 * Math.PI : 2 * Math.PI), dt = Math.min(0.0375 * w, P / 64) / (1 + t.loop);
     const m = Math.ceil((len + 2 * r) / dt), lines = [];
     for (let i = 0; i < t.n; i++) {
       const l = [];
       for (let k = 0; k <= m; k++) {
-        const s = -r + (len + 2 * r) * k / m, th = 2 * Math.PI * s / P + 2 * Math.PI * i / t.n;
-        l.push([s + r * Math.sin(th), A * (Math.cos(th) + t.lobe * Math.cos(3 * th)) / (1 + t.lobe)]);
+        const s = -r + (len + 2 * r) * k / m, th = 2 * Math.PI * (ph ? ph.at(s) : s / P) + 2 * Math.PI * i / t.n;
+        l.push([s + (ph ? t.loop / (2 * Math.PI * ph.d(s)) : r) * Math.sin(th), A * (Math.cos(th) + t.lobe * Math.cos(3 * th)) / (1 + t.lobe)]);
       }
       lines.push(l);
     }
@@ -379,60 +380,70 @@
   const strandCheck = (t, kr = 0) => !strandFault(t, kr, true, true);
   // Settings stepped back until they pass, for n, then n - 1, down to 1: raise wave until no strands are side by side,
   // lower cross until it isn't too tight (both with lobe and loop at 0), then lower lobe, then loop, until all passes.
-  // Memoized on the settings cleaned to their ranges and rounded to two places.
+  // Memoized on the settings cleaned to their ranges and rounded to two places. crosses (descending, from strandLadder):
+  // cross steps along them instead of down in quarters to 1; without them cross keeps to 1-8.
   const r2 = v => Math.round(v * 100) / 100;
-  function clampStrand(raw, kr = 0) {
+  const nextCross = (c, crosses) => (crosses ? crosses.find(x => x < c) ?? crosses.at(-1) : r2(Math.max(1, c - 0.25)));
+  const strandIn = (raw, crosses) => {
     const o = rangeStrand(raw);
+    if (!crosses) o.cross = Math.min(8, Math.max(1, o.cross));
     for (const k of ['wave', 'cross', 'lobe', 'loop']) o[k] = r2(o[k]);
-    const key = JSON.stringify([o.n, o.wave, o.cross, o.lobe, o.loop, o.look, kr]);
-    if (!STRAND_MEMO.has(key)) STRAND_MEMO.set(key, limitStrand(o, kr));
+    return o;
+  };
+  function clampStrand(raw, kr = 0, crosses = null) {
+    const o = strandIn(raw, crosses);
+    const key = JSON.stringify([o.n, o.wave, o.cross, o.lobe, o.loop, o.look, kr, crosses]);
+    if (!STRAND_MEMO.has(key)) STRAND_MEMO.set(key, limitStrand(o, kr, crosses));
     return { ...STRAND_MEMO.get(key) };
   }
   // The values of key ('lobe' or 'loop') that draw as set, ascending on the 0.05 grid, each with the most crossings it
-  // fits at, from t.cross down to 1 in quarters: what Complexity and Loops run over. Sizes that fit nowhere (loops that
-  // close up) are left out; v = 0 always leads, at t.cross when nothing fits. Memoized on t without key, and kr.
+  // fits at, from t.cross down to 1 in quarters (or along crosses): what Complexity and Loops run over. Sizes that fit
+  // nowhere (loops that close up) are left out; v = 0 always leads, at t.cross when nothing fits. Memoized on t without
+  // key, kr and crosses.
   const REACH_MEMO = new Map();
-  function strandReach(raw, key, kr = 0) {
-    const t = rangeStrand(raw);
-    for (const k of ['wave', 'cross', 'lobe', 'loop']) t[k] = r2(t[k]);
-    const id = JSON.stringify([key, { ...t, [key]: 0 }, kr]);
+  function strandReach(raw, key, kr = 0, crosses = null) {
+    const t = strandIn(raw, crosses), end = crosses ? crosses.at(-1) : 1;
+    const id = JSON.stringify([key, { ...t, [key]: 0 }, kr, crosses]);
     if (!REACH_MEMO.has(id)) {
       const out = [];
       for (let j = 0; j * 0.05 <= (key === 'loop' ? 2 : 1) + 1e-9; j++) {
         const v = r2(j * 0.05);
-        for (let cross = t.cross; cross >= 1; cross = r2(cross - 0.25)) if (strandCheck({ ...t, cross, [key]: v }, kr)) { out.push({ v, cross }); break; }
+        for (let cross = t.cross; ; cross = nextCross(cross, crosses)) {
+          if (strandCheck({ ...t, cross, [key]: v }, kr)) { out.push({ v, cross }); break; }
+          if (crosses ? cross === end : r2(cross - 0.25) < 1) break;
+        }
       }
       if (!out.length || out[0].v) out.unshift({ v: 0, cross: t.cross });
       REACH_MEMO.set(id, out);
     }
     return REACH_MEMO.get(id).map(e => ({ ...e }));
   }
-  function limitStrand(o, kr) {
+  function limitStrand(o, kr, crosses) {
     if (strandCheck(o, kr)) return o;
     for (let n = o.n; n >= 1; n--) {
       const t = { ...o, n, lobe: 0, loop: 0 };
-      // step field k by d toward end until the asked-for faults are gone; false if end is reached first
-      const fix = (k, d, end, side, tight) => {
-        while (strandFault(t, kr, side, tight)) { if (t[k] === end) return false; t[k] = r2(d > 0 ? Math.min(end, t[k] + d) : Math.max(end, t[k] + d)); }
+      // step field k (next gives its next value) toward end until the asked-for faults are gone; false if end is reached first
+      const fix = (k, next, end, side, tight) => {
+        while (strandFault(t, kr, side, tight)) { if (t[k] === end) return false; t[k] = next(t[k]); }
         return true;
       };
-      if (!fix('wave', 0.05, 1, true, false)) t.wave = o.wave; // too many crossings to clear by height: fewer may
-      if (!fix('cross', -0.25, 1, false, true)) continue;
+      if (!fix('wave', v => r2(Math.min(1, v + 0.05)), 1, true, false)) t.wave = o.wave; // too many crossings to clear by height: fewer may
+      if (!fix('cross', c => nextCross(c, crosses), crosses ? crosses.at(-1) : 1, false, true)) continue;
       t.lobe = o.lobe;
-      if (!fix('lobe', -0.05, 0, true, true)) continue;
+      if (!fix('lobe', v => r2(Math.max(0, v - 0.05)), 0, true, true)) continue;
       t.loop = o.loop;
-      fix('loop', -0.05, 0, true, true); // passes by loop 0 at the latest: that's what the lobe step passed
+      fix('loop', v => r2(Math.max(0, v - 0.05)), 0, true, true); // passes by loop 0 at the latest: that's what the lobe step passed
       return t;
     }
-    return { ...o, n: 1, wave: 0.5, cross: 2, lobe: 0, loop: 0 };
+    return { ...o, n: 1, wave: 0.5, cross: crosses ? crosses.at(-1) : 2, lobe: 0, loop: 0 };
   }
   // One run's strands along polyline pts: each strand's clipped pieces (pts, cum arc lengths, grid of written points,
   // events: arc lengths of its crossing events) and, for each crossing, the top strand's redraw: piece pc, strand i,
   // outline stretch [a, b] and colour stretch [a2, b2] in arc length. Null when the run is too short.
-  function strandLayout(pts, w, fx, u, t = STRAND) {
+  function strandLayout(pts, w, fx, u, t = STRAND, ph = null) {
     const F = pathFrame(pts), kw0 = 0.005 * u * fx.keyline;
     t = clampStrand(t, Math.round(kw0 / w * 20) / 20); // the limits for this band's outline, so a slider past one draws it
-    const c = strandCurves(t, F.len, w, w * strandWidth(t.n, t.look) + kw0);
+    const c = strandCurves(t, F.len, w, w * strandWidth(t.n, t.look) + kw0, ph);
     if (!c) return null;
     const { lines, P, sw } = c, kw = sw + kw0;
     // clip each strand to 0 <= x <= len into pieces of mapped points with their arc lengths; segment k's clipped start is
@@ -492,8 +503,8 @@
     return { strands, sw, redraws, seg, t };
   }
   const ROPE_PITCH = 1.5;
-  function strandsSVG(pts, w, colors, fx, u, idp = 'b0', t = STRAND) {
-    const L = strandLayout(pts, w, fx, u, t);
+  function strandsSVG(pts, w, colors, fx, u, idp = 'b0', t = STRAND, ph = null) {
+    const L = strandLayout(pts, w, fx, u, t, ph);
     if (!L) return '';
     const cx = { fx, u, ink: colors.ink || '#2a2521', idp }, cols = [colors.fg, colors.fg2, colors.paper, colors.gold], { sw, seg } = L;
     let s = '';
@@ -652,6 +663,17 @@
   // The spacing a band draws at with unit U px and width wPx: its own, stepped wider until its tiles don't overlap
   // Past 4 it may go on to 6 and 8 (still on the grid), which two alternating shapes on a wide band need.
   const DRAWN = [...SPACES, 6, 8];
+  // Strands: the drawn spacings from the band's own upward, each with the crossings it draws at (only b.w enters)
+  const strandLadder = b => {
+    let i = DRAWN.indexOf(b.space ?? naturalSpace(b));
+    if (i < 0) i = DRAWN.indexOf(naturalSpace(b));
+    return DRAWN.slice(i).map(space => ({ space, cross: r2(5 * b.w / (space * SCALE.unit)) }));
+  };
+  // The limits stepped along the ladder: the strands drawn and the spacing they draw at
+  function strandFit(b, kr) {
+    const L = strandLadder(b), t = clampStrand({ ...(b.strand || STRAND), cross: L[0].cross }, kr, L.map(e => e.cross));
+    return { space: L.find(e => e.cross === t.cross).space, t };
+  }
   function drawnSpace(b, U, wPx) {
     let i = SPACES.indexOf(b.space ?? naturalSpace(b));
     if (i < 0) i = SPACES.indexOf(naturalSpace(b));
@@ -1008,7 +1030,7 @@
   const STRAND_BANDS = [
     ['twist', 'Twist', 2, 0.7, 3, 0, 0],
     ['plait', 'Plait', 3, 0.8, 3, 0, 0],
-    ['loops', 'Loops', 1, 0.9, 3, 0, 1.9],
+    ['loops', 'Loops', 1, 0.9, 2.5, 0, 1.9],
     ['ogee', 'Ogee twist', 2, 0.8, 2.25, 0.2, 0],
     ['looped-cable', 'Looped cable', 2, 0.9, 2, 0.1, 1.8],
     ['four-strand', 'Four-strand', 4, 0.85, 2.5, 0.15, 0.1],
@@ -1295,7 +1317,7 @@
     };
   }
 
-  const API = { hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

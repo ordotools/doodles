@@ -535,7 +535,7 @@ const stb = o => B.cleanSpec({ ...ds, corner: 'none', bands: [{ ...ds.bands[0], 
 assert.ok(B.PATH_ELEMENTS.includes('strands'));
 assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' });
 const sjk = stb({ strand: { n: 9.5, wave: 'x', cross: -2, lobe: 'x', loop: -1, look: 'chain' }, curve: 'swag' });
-assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 1, lobe: 0, loop: 0, look: 'smooth' });
+assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 0.1, lobe: 0, loop: 0, look: 'smooth' });
 assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.1, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' }); // ranges only: the limits are for drawing
 assert.strictEqual(stb({ strand: { n: 1, wave: 0.05, cross: 2, lobe: 0, loop: 0, look: 'smooth' } }).bands[0].strand.wave, 0.1, 'wave cleans up to 0.1');
 assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
@@ -644,6 +644,38 @@ assert.strictEqual(B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', o
   B.borderSVG(s0, pal, 'round', 700, 900, 300); // draws without throwing
   assert.ok(B.strandCheck(B.clampStrand(FS, 0.4), 0.4), 'narrowest band with outlines stays within the limits');
 }
+// strands on the grid: a ladder of spacings, the limits step along it, never off it, at every allowed spacing
+const sB = o => ({ el: 'strands', w: B.SCALE.bands[4], strand: TW, space: 1.5, ...o });
+assert.deepStrictEqual(B.strandLadder(sB()).map(e => e.space), [1.5, 2, 3, 4, 6, 8]);
+assert.strictEqual(B.strandLadder(sB())[0].cross, 3.33);
+assert.deepStrictEqual(B.clampStrand(TW, 0, null), B.clampStrand(TW), 'no ladder: as before');
+for (const p of B.STRAND_BANDS) for (const w of [B.SCALE.bands[1], B.SCALE.bands[4], B.SCALE.bands[6]]) for (const space of B.SPACES) {
+  const b = sB({ w, strand: p.strand, space }), f = B.strandFit(b, 0.1), L = B.strandLadder(b), tag = `${p.id} w ${w} space ${space}`;
+  assert.ok(L.some(e => e.space === f.space && e.cross === f.t.cross), 'drawn on a step of the ladder: ' + tag);
+  assert.ok(f.space >= space, 'never closer than set: ' + tag);
+  assert.ok(B.strandCheck(f.t, 0.1) || f.space === L.at(-1).space, 'within the limits, or the widest step: ' + tag);
+}
+// a tile band's close spacing carried over to strands steps wider; no strand field draws the default
+assert.ok(B.strandFit(sB({ space: 0.25 }), 0.05).space > 0.25);
+const bare = sB(); delete bare.strand;
+assert.deepStrictEqual(B.strandFit(bare, 0.05), B.strandFit(sB({ strand: B.STRAND }), 0.05));
+// the narrowest band with big loops at the closest spacing ends on the widest step without throwing
+const tinyFit = B.strandFit(sB({ w: B.SCALE.bands[0], strand: B.STRAND_BANDS.find(p => p.id === 'loops').strand, space: 0.25 }), 0.4);
+assert.ok(B.strandLadder(sB({ w: B.SCALE.bands[0], space: 0.25 })).some(e => e.space === tinyFit.space));
+// ready-made patterns on the designer's band (s5) draw as set
+for (const p of B.STRAND_BANDS) {
+  const b = { el: 'strands', w: B.SCALE.bands[5], strand: p.strand, space: B.spaceForCross(B.SCALE.bands[5], p.strand.cross) }, f = B.strandFit(b, 0.05);
+  assert.deepStrictEqual([f.space, f.t.n, f.t.wave, f.t.lobe, f.t.loop], [b.space, p.strand.n, p.strand.wave, p.strand.lobe, p.strand.loop], p.id + ' draws as set');
+}
+// curves on a phase: whole repeats from the grid, inside the band, crossings alternate and fall at the same place in every repeat
+const sph = B.pathPhase(900, 450, 60, 0);
+for (const t of [TW, LO, FS]) {
+  const c = B.strandCurves(t, 900, 40, 40 * B.strandWidth(t.n, t.look) + 3, sph);
+  for (const l of c.lines) assert.ok(l.every(([, y]) => Math.abs(y) + (c.sw + 3) / 2 <= 20 + 1e-9), 'inside the band');
+}
+const twx = B.strandCrossings(B.strandCurves(TW, 900, 40, undefined, sph).lines, 0, 900).filter(x => x.x >= 180 && x.x <= 720);
+assert.ok(twx.length > 10 && twx.every(x => { const q = 2 * (sph.at(x.x) - 0.25); return Math.abs(q - Math.round(q)) < 1e-3; }), 'two strands cross a quarter into each repeat');
+assert.strictEqual(B.strandCurves(TW, 30, 40, undefined, B.pathPhase(30, 15, 60, 0)), null, 'a run under ¾ of a repeat draws nothing');
 // rope look: today's rope pieces along each strand; ropeSVG unchanged without keep; nothing inside a cut
 const rwv = B.pathAlong([[0, 50], [600, 50]], 'wave', 120, 10), rc = { fg: '#c4963e', ink: '#2a2521' };
 assert.strictEqual(B.ropeSVG(rwv, 14, rc, ds.fx, 480, 'b0', 3), B.ropeSVG(rwv, 14, rc, ds.fx, 480, 'b0', 3, null));
