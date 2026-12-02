@@ -185,7 +185,7 @@ for (let seed = 0; seed < 60; seed++) assert.ok(B.genBorder(seed, seed / 59, A.P
 assert.ok(B.BUILTIN.every(e => e.spec.bands.every(b => S.bands.includes(b.w))));
 assert.ok(wide.bands.every(b => S.bands.includes(b.w)), 'capping steps bands down');
 // shape count is what makes a border slow to draw: the vine's curls are one outline each, not a stroke per segment
-const vine = B.borderSVG(B.cleanSpec({ ...on, corner: 'none', bands: [{ ...ds.bands[0], el: 'scroll', w: 0.05 }] }), pal, 'square', 1200, 912, 480).svg;
+const vine = B.borderSVG(B.cleanSpec({ ...on, corner: 'none', bands: [{ ...ds.bands[0], el: 'scroll', w: 0.05, space: 3 }] }), pal, 'square', 1200, 912, 480).svg; // its natural spacing, not the dots band's
 assert.ok((vine.match(/<(path|circle|rect|ellipse)\b/g) || []).length < 6000, 'vine stays under 6000 shapes');
 // √2 set: two side frames exactly cover the center frame, and each frame is a √2 rectangle to within rounding
 const r2 = (H, mat, mo) => A.root2Set(H, mat, mo);
@@ -299,11 +299,11 @@ assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field un
 
 // ---------- symmetry part 1: shapes and pieces ----------
 // Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work and re-recorded for the rhythm work (spec v2,
-// tiles on the common unit) and again when path bands gained a shift (the bands after them restagger; the path bands' empty tile groups move).
-// Bands-only output must not change by accident.
-const GOLD_BANDS = [["b:gilt-plait","square",1590884244],["b:gilt-plait","round",1660381762],["b:rope-swag","square",3060245892],["b:rope-swag","round",1887255424],["b:scrolling-vine","square",1530211490],["b:scrolling-vine","round",958616291],["b:simple-rule","square",3032812250],["b:simple-rule","round",620689119],["g:0","square",4087170719],["g:0","round",912004713],["g:1","square",779663633],["g:1","round",2912566254],["g:2","square",1585017516],["g:2","round",2461969378],["g:3","square",3634224049],["g:3","round",10789260],["g:4","square",848779985],["g:4","round",2981536491],["g:5","square",1093180856],["g:5","round",4071567023]];
-// GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same.
-const GOLD_PIECES = [["B:rope-swag","square",988906304],["B:rope-swag","round",513998632],["B:scrolling-vine","square",2162800879],["B:scrolling-vine","round",437228411],["P","square",4171154816],["P","round",2655679085]];
+// tiles on the common unit) and again when path bands gained a shift (the bands after them restagger; the path bands' empty tile groups move). Re-recorded for
+// Rhythm Part 2 (paths and their riders on the common unit) after checking them in Chrome. Bands-only output must not change by accident.
+const GOLD_BANDS = [["b:gilt-plait","square",2604538654],["b:gilt-plait","round",940132022],["b:rope-swag","square",3817192315],["b:rope-swag","round",3584283977],["b:scrolling-vine","square",3351252969],["b:scrolling-vine","round",3624363720],["b:simple-rule","square",1178036701],["b:simple-rule","round",2178131381],["g:0","square",1340042636],["g:0","round",2260257464],["g:1","square",2281964873],["g:1","round",812948794],["g:2","square",4025932608],["g:2","round",1915863154],["g:3","square",2235595379],["g:3","round",2411487446],["g:4","square",3704012941],["g:4","round",3455635219],["g:5","square",1779582579],["g:5","round",2928882037]];
+// GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same, and for Rhythm Part 2 after the same check.
+const GOLD_PIECES = [["B:rope-swag","square",1504808213],["B:rope-swag","round",4072476915],["B:scrolling-vine","square",4281944888],["B:scrolling-vine","round",740596268],["P","square",2495609690],["P","round",1440538961]];
 const goldSpec = name => {
   const [k, v] = name.split(':');
   if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
@@ -463,7 +463,8 @@ assert.deepStrictEqual(A.along([[0, 0], [100, 0]], 10, 5, (L, i) => i).length, A
 }
 { // on a wave the collar sits on the rope's end, not on the straight centreline
   const u = 300, wave = B.cleanSpec({ ...ds, corner: 'none', bands: [{ ...ds.bands[0], el: 'rope', w: 0.06, size: 0.6, curve: 'wave', period: 3, amp: 0.35 }], pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop' }] });
-  const w = wave.bands[0].w * u, c = B.SCALE.margin * u + w / 2, path = B.pathAlong(B.sides('square', 700, 900, c)[0], 'wave', 3 * w, 0.35 * w);
+  const b0 = wave.bands[0], w = b0.w * u, c = B.SCALE.margin * u + w / 2, side = B.sides('square', 700, 900, c)[0], units = B.borderUnits(wave, 'square', 700, 900, u, 1);
+  const g = B.sideGrid(side, 0, 'square', units), path = B.pathAlong(side, 'wave', B.pathPhase(g.len, g.mid, B.drawnPath(b0, units[0].p, w) * g.U, b0.shift === 'between' ? 0.5 : 0), 0.35 * w);
   const collars = [...B.borderSVG(wave, pal, 'square', 700, 900, u, 1).svg.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">/g)].map(m => [+m[1], +m[2]]).filter(([x, y]) => x < 60 && y > 5); // skip paint's tiny keyline offsets
   assert.ok(collars.length >= 2, 'collars drawn');
   for (const [x, y] of collars) assert.ok(Math.min(...path.map(([px, py]) => Math.hypot(px - x, py - y))) < 0.5, 'collar on the rope path');
@@ -533,14 +534,15 @@ for (const p of B.SHAPE_BANDS) {
 assert.ok(!('strand' in B.cleanSpec(ds).bands[0]), 'other bands gain nothing');
 const stb = o => B.cleanSpec({ ...ds, corner: 'none', bands: [{ ...ds.bands[0], el: 'strands', w: 0.05, ...o }] });
 assert.ok(B.PATH_ELEMENTS.includes('strands'));
-assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' });
+assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, lobe: 0, loop: 0, look: 'smooth' }); // crossings come from the spacing
 const sjk = stb({ strand: { n: 9.5, wave: 'x', cross: -2, lobe: 'x', loop: -1, look: 'chain' }, curve: 'swag' });
-assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 0.1, lobe: 0, loop: 0, look: 'smooth' });
-assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.1, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' }); // ranges only: the limits are for drawing
+assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, lobe: 0, loop: 0, look: 'smooth' });
+assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.1, lobe: 0.3, loop: 1.6, look: 'rope' }); // ranges only: the limits are for drawing
 assert.strictEqual(stb({ strand: { n: 1, wave: 0.05, cross: 2, lobe: 0, loop: 0, look: 'smooth' } }).bands[0].strand.wave, 0.1, 'wave cleans up to 0.1');
 assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sjk))), sjk);
-assert.deepStrictEqual(stb({ strand: 'junk' }).bands[0].strand, B.STRAND);
+const { cross: _c, ...noCross } = B.STRAND;
+assert.deepStrictEqual(stb({ strand: 'junk' }).bands[0].strand, noCross);
 assert.strictEqual(B.cleanSpec({ ...ds, frieze: { el: 'strands', bg: 3, fg: 1, fg2: 2 } }).frieze.el, 'rosette', 'no strands frieze');
 // strand curves: inside the band with their outline, whole periods, never tighter than 0.75·P0, short runs draw nothing
 const TW = { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' }, PL = { n: 3, wave: 0.8, cross: 3, lobe: 0, loop: 0, look: 'smooth' };
@@ -634,7 +636,7 @@ for (let k = 0; k < 25; k++) {
 }
 // cleaning keeps a value past the limits as set; drawing applies them, so a slider dragged past a limit draws the limit
 const og = { ...TW, wave: 0.8, cross: 3, lobe: 1 };
-assert.deepStrictEqual(stb({ strand: og }).bands[0].strand, og, 'lobe 1 survives cleaning');
+assert.strictEqual(stb({ strand: og }).bands[0].strand.lobe, 1, 'lobe 1 survives cleaning');
 assert.notDeepStrictEqual(B.clampStrand(og), og);
 const cc = { fg: '#3d7a56', fg2: '#dc7444', paper: '#ffffff', gold: '#c4963e', ink: '#2a2521' };
 assert.strictEqual(B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', og), B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', B.clampStrand(og, Math.round(0.005 * 300 / 20 * 20) / 20)));
@@ -696,7 +698,8 @@ assert.ok(B.borderSVG(ropeSt, pal, 'square', 700, 900, 300).svg.includes('-rx)')
 assert.strictEqual(B.STRAND_BANDS.length, 7);
 assert.strictEqual(new Set(B.STRAND_BANDS.map(p => p.id)).size, 7);
 for (const p of B.STRAND_BANDS) {
-  assert.deepStrictEqual(stb({ strand: p.strand }).bands[0].strand, p.strand, p.id + ' is clean');
+  const { cross, ...set } = p.strand;
+  assert.deepStrictEqual(stb({ strand: p.strand }).bands[0].strand, set, p.id + ' is clean');
   assert.deepStrictEqual(B.clampStrand(p.strand), p.strand, p.id + ' is within the limits');
   alt(p.strand);
 }
@@ -836,4 +839,35 @@ const wp = B.wholePhase(600, 130);
 assert.deepStrictEqual([wp.at(600), wp.t], [5, 120]);
 const sg = B.sideGrid(B.sides('square', 700, 900, 20)[1], 1, 'square', B.sideUnits('square', 700, 900, 20, 14.4));
 assert.ok(Math.abs(sg.len - 660) < 1e-6 && Math.abs(sg.U - 660 / 46) < 1e-9 && Math.abs(sg.mid - 330) < 1e-6);
+// paths on the grid: wave and swag follow the band's phase, still meet the corners, studs on the grid, mirrored
+const seg6 = [[0, 0], [600, 0]], ph6 = B.pathPhase(600, 300, 70, 0);
+for (const cv of ['wave', 'swag']) {
+  const p = B.pathAlong(seg6, cv, ph6, 8), end = cv === 'swag' ? -8 : 0;
+  assert.ok(Math.hypot(p[0][0], p[0][1] - end) < 1e-6 && Math.hypot(p.at(-1)[0] - 600, p.at(-1)[1] - end) < 1e-6, cv + ' meets corners on the grid');
+}
+const studX = ph => B.cusps(seg6, ph, 8).map(([x]) => x);
+assert.ok(studX(ph6).some(x => Math.abs(x - 300) < 1e-6) && studX(ph6).filter(x => Math.abs(x - 300) <= 90).every(x => Math.abs((x - 300) / 70 - Math.round((x - 300) / 70)) < 1e-6), 'On: a stud on the middle');
+const sbx = studX(B.pathPhase(600, 300, 70, 0.5));
+assert.ok(sbx.some(x => Math.abs(x - 335) < 1e-6) && sbx.every((x, i) => Math.abs(x + sbx[sbx.length - 1 - i] - 600) < 1e-6), 'Between: half over, mirrored');
+// rope bars: cut lines where the phase is whole; a run cut by a piece keeps the side's bars
+const line6 = B.pathAlong(seg6, 'straight', ph6, 0), phr = B.pathPhase(600, 300, 70 / 4, 0), rpz = B.ropePieces(line6, 14, 1, phr);
+assert.ok(rpz.filter(p => Math.abs(p.s - 300) < 200).every(p => Math.abs(phr.at(p.s) - 0.5 - Math.round(phr.at(p.s) - 0.5)) < 1e-6), 'bars on the grid');
+const run = B.ropePieces(B.subPath(line6, 100, 400), 14, 1, phr.from(100));
+assert.ok(run.slice(1, -1).every(p => rpz.some(q => Math.abs(q.s - (p.s + 100)) < 1e-6)), 'a run keeps the side\'s bars');
+// plait: crossings a twelfth into each sixth of a repeat, on every repeat
+assert.ok(B.plaitCrossings(600, 16, ph6, 11).filter(x => Math.abs(x.s - 300) <= 90).every(x => { const q = 6 * ph6.at(x.s) - 0.5; return Math.abs(q - Math.round(q)) < 1e-6; }));
+// end to end: the rope swag's studs on the top side sit on the quarter-unit grid, at either Width
+for (const width of [1, 1.5]) {
+  const rs = B.BUILTIN.find(e => e.id === 'rope-swag').spec, U = B.borderUnits(rs, 'square', 700, 900, 300, width)[1].unit;
+  const studs = [...B.borderSVG({ ...rs, corner: 'none' }, pal, 'square', 700, 900, 300, width).svg.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">/g)].map(m => [+m[1], +m[2]]).filter(([x, y]) => Math.abs(x - 350) <= 150 && y < 80);
+  assert.ok(studs.length > 3 && studs.every(([x]) => { const q = (x - 350) / (U / 4); return Math.abs(q - Math.round(q)) * U / 4 <= 1; }), 'studs on the grid at width ' + width);
+}
+// arched tops: path bands at two insets hold the same number of units on the arch, so they line up by angle
+const uA = B.sideUnits('round', 700, 900, 30, 14.4), gA = B.sideGrid(B.sides('round', 700, 900, 20)[1], 1, 'round', uA), gB = B.sideGrid(B.sides('round', 700, 900, 40)[1], 1, 'round', uA);
+assert.ok(Math.abs(gA.len / gA.U - gB.len / gB.U) < 1e-9);
+for (const shape of ['round', 'pointed', 'segmental']) for (const el of ['rope', 'plait', 'scroll', 'strands'])
+  B.borderSVG(B.cleanSpec({ ...ds, corner: 'none', bands: [pb({ el, w: B.SCALE.bands[0], curve: 'wave', amp: 0.2 }), pb({ el, w: B.SCALE.bands[5], curve: el === 'rope' ? 'swag' : 'wave', amp: 0.2 })] }), pal, shape, 700, 900, 300); // draws
+// old fields migrate and go
+const old = B.cleanSpec({ ...ds, bands: [pb({ el: 'rope', curve: 'wave', period: 2.6 }), pb({ el: 'strands', strand: { ...B.STRAND, cross: 3 } })] });
+assert.ok(old.bands.every(b => !('period' in b)) && !('cross' in old.bands[1].strand) && old.bands[0].pathSpace === 3 && old.bands[1].space === 1.5);
 console.log('ok');

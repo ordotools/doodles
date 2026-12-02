@@ -23,7 +23,7 @@
   });
   const W = SCALE.bands;
   const snap = w => W.reduce((a, s) => (Math.abs(s - w) < Math.abs(a - w) ? s : a));
-  const BAND = { el: 'plain', w: W[3], bg: 0, fg: 1, fg2: 2, ground: 'flat', curve: 'straight', period: 3, amp: 0, size: 0.6, density: 0.5, seed: 0 };
+  const BAND = { el: 'plain', w: W[3], bg: 0, fg: 1, fg2: 2, ground: 'flat', curve: 'straight', amp: 0, size: 0.6, density: 0.5, seed: 0 };
   const band = o => ({ ...BAND, ...o });
   const defaultSpec = () => ({
     v: 2, palette: 'chromolith',
@@ -48,7 +48,8 @@
     const o = obj(raw) || {};
     return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0.1, 1, STRAND.wave), cross: num(o.cross, 0.1, 40, STRAND.cross), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 2, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
   };
-  const cleanStrand = rangeStrand, STRAND_MEMO = new Map(); // kept as set: only drawing applies the limits
+  // kept as set: only drawing applies the limits; crossings come from the band's spacing
+  const cleanStrand = raw => { const { cross, ...t } = rangeStrand(raw); return t; }, STRAND_MEMO = new Map();
   function cleanBand(raw) {
     const b = obj(raw);
     if (!b || !ELEMENTS.includes(b.el)) return band();
@@ -59,14 +60,15 @@
     const strand = b.el === 'strands' ? { strand: cleanStrand(b.strand) } : {};
     const o = {
       el: b.el, w: snap(num(b.w, W[0], W[6], BAND.w)), bg: slot(b.bg, BAND.bg, true), fg: slot(b.fg, BAND.fg), fg2: slot(b.fg2, BAND.fg2),
-      ground: one(b.ground, GROUNDS, 'flat'), curve: one(b.curve, b.el === 'strands' ? ['straight', 'wave'] : CURVES, 'straight'), period: num(b.period, 1.5, 8, BAND.period),
+      ground: one(b.ground, GROUNDS, 'flat'), curve: one(b.curve, b.el === 'strands' ? ['straight', 'wave'] : CURVES, 'straight'),
       amp: num(b.amp, 0, 0.35, BAND.amp), size: num(b.size, 0.3, 1, BAND.size), density: num(b.density, 0, 1, BAND.density),
       seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)), ...shapes, ...strand,
     };
-    // tile and shapes bands: a spacing kept as set, else worked out from how the band drew before the common unit;
-    // a missing shift is filled in by cleanSpec, which staggers the bands
-    if (hasSpace(o)) o.space = SPACES.includes(b.space) ? b.space : naturalSpace(o);
-    if (PATH_ELEMENTS.includes(o.el)) o.pathSpace = PATH_SPACES.includes(b.pathSpace) ? b.pathSpace : naturalPath(o);
+    // tile and shapes bands: a spacing kept as set, else worked out from how the band drew before the common unit (its
+    // old period and crossings, which then go); a missing shift is filled in by cleanSpec, which staggers the bands
+    const was = { ...o, period: b.period, strand: rangeStrand(b.strand) };
+    if (hasSpace(o)) o.space = SPACES.includes(b.space) ? b.space : naturalSpace(was);
+    if (PATH_ELEMENTS.includes(o.el)) o.pathSpace = PATH_SPACES.includes(b.pathSpace) ? b.pathSpace : naturalPath(was);
     if (o.el !== 'plain' && SHIFTS.includes(b.shift)) o.shift = b.shift;
     return o;
   }
@@ -175,23 +177,24 @@
 
   // ---------- Rope: rounded bars at 57deg stacked along a path. On bends the pieces become trapezoids. ----------
   const ROPE = 57 * Math.PI / 180;
-  // pitch > 1: bars that many times thicker along the rope, so 1/pitch as many, shortened to keep the rope Wr wide
-  function ropePieces(pts, Wr, pitch = 1) {
+  // pitch > 1: bars that many times thicker along the rope, so 1/pitch as many, shortened to keep the rope Wr wide.
+  // With a phase ph (over the arc length of pts) the cut lines fall where it is whole, so a run keeps its side's bars.
+  function ropePieces(pts, Wr, pitch = 1, ph = null) {
     const sa = Math.sin(ROPE), ca = Math.cos(ROPE), T = pitch * Wr / (1.9 * sa + ca), h = pitch === 1 ? 1.9 * T / 2 : (Wr - T * ca) / (2 * sa), wk = walker(pts);
-    const n = Math.max(1, Math.round(wk.len / (T / sa))), step = wk.len / n;
+    let cs = [0]; // the cut lines' arc lengths
+    if (ph) { for (let k = Math.floor(ph.at(0)) + 1, s; (s = ph.inv(k)) < wk.len - 1e-6; k++) if (s > 1e-6) cs.push(s); cs.push(wk.len); }
+    else { const n = Math.max(1, Math.round(wk.len / (T / sa))), step = wk.len / n; cs = Array.from({ length: n + 1 }, (_, k) => k * step); }
     const frame = s => { const [x, y, a] = wk.at(s), r = a * Math.PI / 180; return [x, y, Math.cos(r), Math.sin(r)]; };
     const axis = (tx, ty) => [tx * ca - ty * sa, tx * sa + ty * ca];
     const meet = (p, d, q, e) => { const den = d[0] * e[1] - d[1] * e[0], k = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den; return [p[0] + d[0] * k, p[1] + d[1] * k]; };
     // the edge two neighbours share: through the path point between them, at the rope angle to the tangent there
-    const cuts = [];
-    for (let k = 0; k <= n; k++) { const [x, y, tx, ty] = frame(k * step); cuts.push([[x, y], axis(tx, ty)]); }
-    const out = [];
-    for (let k = 0; k < n; k++) {
-      const [x, y, tx, ty] = frame((k + 0.5) * step), D = axis(tx, ty), N = [-D[1], D[0]];
+    const cuts = cs.map(s => { const [x, y, tx, ty] = frame(s); return [[x, y], axis(tx, ty)]; }), out = [];
+    for (let k = 0; k + 1 < cs.length; k++) {
+      const m = (cs[k] + cs[k + 1]) / 2, [x, y, tx, ty] = frame(m), D = axis(tx, ty), N = [-D[1], D[0]];
       const top = [x - D[0] * h, y - D[1] * h], bot = [x + D[0] * h, y + D[1] * h], [qt, dt] = cuts[k], [ql, dl] = cuts[k + 1];
       // at a swag's cusp the cut lines swing hard and a corner can fly off: fall back to the plain rectangle's corner there
       const lim = 1.3 * Math.hypot(h, T / 2), keep = (q, end, side) => (Math.hypot(q[0] - x, q[1] - y) <= lim ? q : [end[0] + N[0] * side * T / 2, end[1] + N[1] * side * T / 2]);
-      out.push({ UT: keep(meet(qt, dt, top, N), top, 1), UL: keep(meet(ql, dl, top, N), top, -1), DL: keep(meet(ql, dl, bot, N), bot, -1), DT: keep(meet(qt, dt, bot, N), bot, 1), c: [x, y], s: (k + 0.5) * step, ang: Math.atan2(D[1], D[0]) * 180 / Math.PI });
+      out.push({ UT: keep(meet(qt, dt, top, N), top, 1), UL: keep(meet(ql, dl, top, N), top, -1), DL: keep(meet(ql, dl, bot, N), bot, -1), DT: keep(meet(qt, dt, bot, N), bot, 1), c: [x, y], s: m, ang: Math.atan2(D[1], D[0]) * 180 / Math.PI });
     }
     return out;
   }
@@ -200,12 +203,12 @@
   const ropeDefs = idp => `<linearGradient id="${idp}-rx"><stop offset="0" stop-color="#2a1a06" stop-opacity=".5"/><stop offset=".3" stop-color="#2a1a06" stop-opacity="0"/><stop offset=".72" stop-color="#2a1a06" stop-opacity="0"/><stop offset="1" stop-color="#2a1a06" stop-opacity=".45"/></linearGradient>` +
     `<linearGradient id="${idp}-ry" x2="0" y2="1"><stop offset=".1" stop-color="#fff4cc" stop-opacity=".65"/><stop offset=".45" stop-color="#fff4cc" stop-opacity="0"/><stop offset=".68" stop-color="#3a2405" stop-opacity="0"/><stop offset="1" stop-color="#3a2405" stop-opacity=".5"/></linearGradient>`;
   // keep(k, piece), when given, picks the pieces to draw; the rng still draws once per piece, so each keeps its tone
-  function ropeSVG(pts, Wr, colors, fx, u, idp = 'b0', seed = 0, keep = null, pitch = 1) {
+  function ropeSVG(pts, Wr, colors, fx, u, idp = 'b0', seed = 0, keep = null, pitch = 1, ph = null) {
     const r = rng(seed), ink = colors.ink || '#2a2521', tones = [colors.fg, lighten(colors.fg, 0.04), lighten(colors.fg, -0.04)];
     const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], P2 = a => `${f(a[0])},${f(a[1])}`;
     const round = (U, V, W) => { const p1 = lerp(V, U, 0.75), p2 = lerp(V, W, 0.39), c1 = lerp(p1, V, 0.55), c2 = lerp(p2, V, 0.55); return `L${P2(p1)}C${P2(c1)} ${P2(c2)} ${P2(p2)}`; };
     let s = '';
-    for (const [k, p] of ropePieces(pts, Wr, pitch).entries()) {
+    for (const [k, p] of ropePieces(pts, Wr, pitch, ph).entries()) {
       const tone = tones[Math.floor(r() * 3)];
       if (keep && !keep(k, p)) continue;
       const t = -p.ang * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
@@ -218,10 +221,11 @@
     }
     return s;
   }
-  // Points where a swag's loops meet (its studs), on the outer side of a side.
+  // Points where a swag's loops meet (its studs), on the outer side of a side: wherever the phase is whole.
+  // period: a phase over the side, or a number for a whole number of periods.
   function cusps(seg, period, amp) {
-    const wk = walker(seg), n = Math.max(1, Math.round(wk.len / period)), out = [];
-    for (let k = 0; k <= n; k++) { const [x, y, a] = wk.at(wk.len * k / n), r = a * Math.PI / 180; out.push([x + Math.sin(r) * amp, y - Math.cos(r) * amp]); }
+    const wk = walker(seg), ph = typeof period === 'number' ? wholePhase(wk.len, period) : period, out = [];
+    for (let k = Math.ceil(ph.at(0) - 1e-9); k <= ph.at(wk.len) + 1e-9; k++) { const [x, y, a] = wk.at(Math.min(wk.len, Math.max(0, ph.inv(k)))), r = a * Math.PI / 180; out.push([x + Math.sin(r) * amp, y - Math.cos(r) * amp]); }
     return out;
   }
   // Path coordinates: s along a polyline, n along its outward normal. Returns { len, at(s, n) -> [x, y], ang(s, th) -> world degrees }.
@@ -235,31 +239,33 @@
   }
   const lineOf = pts => 'M' + pts.map(([x, y]) => f(x) + ',' + f(y)).join('L');
 
-  // ---------- Plait: three strands n_i(s) = A sin(2 pi s / P + 2 pi i / 3) ----------
-  // Every crossing, the strand on top, and the whole stretch [a, b] where the two touch (within kw), capped at P/3 either side.
-  // Strand i is over j when (i is moving outward) XOR (the crossing is on the inner half), which alternates along each strand.
+  // ---------- Plait: three strands n_i(s) = A sin(2 pi ph(s) + 2 pi i / 3), ph a phase (or a period P) ----------
+  // Every crossing, the strand on top, and the whole stretch [a, b] where the two touch (within kw), capped at a third of
+  // the local period either side. Strand i is over j when (i is moving outward) XOR (the crossing is on the inner half),
+  // which alternates along each strand.
   function plaitCrossings(len, A, P, kw) {
-    const n = (i, s) => A * Math.sin(2 * Math.PI * s / P + 2 * Math.PI * i / 3), dn = (i, s) => Math.cos(2 * Math.PI * s / P + 2 * Math.PI * i / 3);
-    const r = kw / (Math.sqrt(3) * A), half = r >= 1 ? P / 3 : Math.min(P / 3, Math.asin(r) * P / (2 * Math.PI)), out = [];
+    const ph = typeof P === 'number' ? wholePhase(len, P) : P, th = (i, s) => 2 * Math.PI * ph.at(s) + 2 * Math.PI * i / 3, r = kw / (Math.sqrt(3) * A), out = [];
     for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
-      // n_i - n_j is proportional to cos(2 pi s / P + pi (i + j) / 3): zero at s = P/2 (k + 1/2 - (i + j)/3)
-      for (let k = -1; ; k++) {
-        const s = P / 2 * (k + 0.5 - (i + j) / 3);
+      // n_i - n_j is proportional to cos(2 pi ph + pi (i + j) / 3): zero where ph = 1/4 + k/2 - (i + j)/6
+      for (let k = Math.floor(2 * (ph.at(0) - 0.25) + (i + j) / 3) - 1; ; k++) {
+        const s = ph.inv(0.25 + k / 2 - (i + j) / 6);
         if (s > len) break;
         if (s < 0) continue;
-        out.push({ s, over: (dn(i, s) > 0) !== (n(i, s) < 0) ? i : j, i, j, a: s - half, b: s + half });
+        const Pl = 1 / ph.d(s), half = r >= 1 ? Pl / 3 : Math.min(Pl / 3, Math.asin(r) * Pl / (2 * Math.PI));
+        out.push({ s, over: (Math.cos(th(i, s)) > 0) !== (Math.sin(th(i, s)) < 0) ? i : j, i, j, a: s - half, b: s + half });
       }
     }
     return out.sort((p, q) => p.s - q.s);
   }
-  function plaitSVG(pts, w, colors, fx, u, idp = 'b0', size = 1) {
+  function plaitSVG(pts, w, colors, fx, u, idp = 'b0', size = 1, ph = null) {
     const F = pathFrame(pts), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, sw = 0.17 * w, A = 0.32 * w * size;
-    const P = F.len / Math.max(1, Math.round(F.len / (2.1 * w))), kw = sw + 0.005 * u * fx.keyline, cols = [colors.fg, colors.fg2, '#fff'];
-    const seg = (i, a, b) => { a = Math.max(0, a); b = Math.min(F.len, b); const m = Math.max(2, Math.ceil((b - a) / 1.5)), q = []; for (let k = 0; k <= m; k++) { const s = a + (b - a) * k / m; q.push(F.at(s, A * Math.sin(2 * Math.PI * s / P + 2 * Math.PI * i / 3))); } return lineOf(q); };
+    ph = ph || wholePhase(F.len, 2.1 * w);
+    const kw = sw + 0.005 * u * fx.keyline, cols = [colors.fg, colors.fg2, '#fff'];
+    const seg = (i, a, b) => { a = Math.max(0, a); b = Math.min(F.len, b); const m = Math.max(2, Math.ceil((b - a) / 1.5)), q = []; for (let k = 0; k <= m; k++) { const s = a + (b - a) * k / m; q.push(F.at(s, A * Math.sin(2 * Math.PI * ph.at(s) + 2 * Math.PI * i / 3))); } return lineOf(q); };
     let s = '';
     for (let i = 0; i < 3; i++) s += strand(seg(i, 0, F.len), cols[i], sw, cx);
     const e = 0.003 * u; // no shadow at each crossing: it made the strands look piled up
-    for (const x of plaitCrossings(F.len, A, P, kw)) s += strand(seg(x.over, x.a - e, x.b + e), cols[x.over], sw, cx, seg(x.over, x.a, x.b));
+    for (const x of plaitCrossings(F.len, A, ph, kw)) s += strand(seg(x.over, x.a - e, x.b + e), cols[x.over], sw, cx, seg(x.over, x.a, x.b));
     return s;
   }
 
@@ -442,7 +448,8 @@
   // outline stretch [a, b] and colour stretch [a2, b2] in arc length. Null when the run is too short.
   function strandLayout(pts, w, fx, u, t = STRAND, ph = null) {
     const F = pathFrame(pts), kw0 = 0.005 * u * fx.keyline;
-    t = clampStrand(t, Math.round(kw0 / w * 20) / 20); // the limits for this band's outline, so a slider past one draws it
+    // the limits for this band's outline, so a slider past one draws it; with a phase t comes fitted already (strandFit)
+    if (!ph) t = clampStrand(t, Math.round(kw0 / w * 20) / 20);
     const c = strandCurves(t, F.len, w, w * strandWidth(t.n, t.look) + kw0, ph);
     if (!c) return null;
     const { lines, P, sw } = c, kw = sw + kw0;
@@ -523,10 +530,11 @@
   }
 
   // ---------- Scrolling vine: a wavy stem; at each crest a tapering branch curls into the hollow and ends in a flower ----------
-  function scrollGeom(pts, w, seed, density) {
+  // ph: the stem's phase (default a whole number of periods); a curl at every crest, where it is 1/4 or 3/4 through
+  function scrollGeom(pts, w, seed, density, ph = null) {
     const F = pathFrame(pts), r = rng(seed), k = w / 26, A = 0.2 * w, lim = 0.48 * w;
-    const P = F.len / Math.max(1, Math.round(F.len / (2.6 * w * (1.3 - 0.6 * density))));
-    const nAt = s => A * Math.sin(2 * Math.PI * s / P), stem = [];
+    ph = ph || wholePhase(F.len, 2.6 * w * (1.3 - 0.6 * density));
+    const nAt = s => A * Math.sin(2 * Math.PI * ph.at(s)), stem = [];
     for (let m = Math.max(2, Math.ceil(F.len / 2)), q = 0; q <= m; q++) { const s = F.len * q / m; stem.push(F.at(s, nAt(s))); }
     const curls = [], leaves = [], flowers = [];
     // a leaf at (s, n) pointing th (local degrees); shortened if its tip would leave the band
@@ -538,7 +546,7 @@
       const len = len0 * kk;
       leaves.push({ lobes: lobes.map(([t, m]) => ({ p: F.at(s, n), ang: F.ang(s, t), len: len * m, wid: wid * (m < 1 ? 0.8 : 1), tip: F.at(s + len * m * Math.cos(t * Math.PI / 180), n + len * m * Math.sin(t * Math.PI / 180)) })), tone });
     };
-    for (let sc = P / 4; sc < F.len; sc += P / 2) {
+    for (let v = Math.ceil(2 * ph.at(0) - 0.5 - 1e-9) / 2 + 0.25, sc; (sc = ph.inv(v)) < F.len; v += 0.5) {
       const dir = Math.sign(nAt(sc)) || 1, R0 = A * 1.6, cs = sc + 3 * k, cn = nAt(sc) - dir * R0, turns = 2.4 + r() * 0.4, bb = Math.log(4) / (turns * Math.PI), c = [];
       for (let q = 0; q <= 50; q++) { const t = q / 50, th = t * turns * Math.PI, rr = R0 * Math.exp(-bb * th), al = dir * (Math.PI / 2 - th); c.push([cs + rr * Math.cos(al), cn + rr * Math.sin(al), t]); }
       curls.push(c.map(([s, n, t]) => [...F.at(s, n), t]));
@@ -548,13 +556,13 @@
       }
       const end = c[c.length - 1];
       if (r() < 0.7) flowers.push({ p: F.at(end[0], end[1]), rot: r() * 72 });
-      const ls = sc + P / 4 + (r() - 0.5) * 8 * k; // one leaf on the stem in each gap
+      const ls = ph.inv(v + 0.25) + (r() - 0.5) * 8 * k; // one leaf on the stem in each gap
       if (ls < F.len) leaf(ls, nAt(ls), (dir > 0 ? -145 : 145) + (r() - 0.5) * 30, 0.75 + r() * 0.3);
     }
     return { stem, curls, leaves, flowers, k };
   }
-  const scrollCurls = (pts, w, seed, density) => {
-    const g = scrollGeom(pts, w, seed, density);
+  const scrollCurls = (pts, w, seed, density, ph = null) => {
+    const g = scrollGeom(pts, w, seed, density, ph);
     return [...g.stem, ...g.curls.flat().map(([x, y]) => [x, y]), ...g.leaves.flatMap(l => l.lobes.map(o => o.tip)), ...g.flowers.map(o => o.p)];
   };
   // The outline of a curl whose width tapers from 3k to 1.2k: one side out, a round cap, the other side back, a round cap.
@@ -567,8 +575,8 @@
     cap(xs, ys, 1.5 * k, nrm(0) + Math.PI, start);
     return lineOf([...L, ...end, ...R.reverse(), ...start]) + 'Z';
   }
-  function scrollSVG(pts, w, colors, fx, u, seed, density, idp = 'b0') {
-    const g = scrollGeom(pts, w, seed, density), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, k = g.k;
+  function scrollSVG(pts, w, colors, fx, u, seed, density, idp = 'b0', ph = null) {
+    const g = scrollGeom(pts, w, seed, density, ph), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, k = g.k;
     const tones = [colors.fg, lighten(colors.fg, 0.05), lighten(colors.fg, -0.05)], vein = fx.keyline > 0 ? cx.ink : lighten(colors.fg, -0.2);
     let back = '', front = '', lv = '', fl = '';
     for (const c of g.curls) { // each curl is one tapering outline with round ends, not a stroke per segment
@@ -762,18 +770,33 @@
     const d = 'M' + [...L, ...R.reverse()].map(([x, y]) => f(x) + ',' + f(y)).join('L') + 'Z';
     return Q.paint(a => `<path d="${d}" ${a}/>`, colors.fg, shine);
   }
+  // A path band's spacings, chosen once from the nominal unit p (px) so every side draws alike: ps for the path, rs for
+  // what rides it (plait, vine and strands from their spacing, rope a whole number of bars per unit at about its
+  // thickness, with the pitch that fits them), and the strands as fitted.
+  function pathChoices(b, p, w, u, fx) {
+    const ps = drawnPath(b, p, w);
+    if (b.el === 'rope') { const step = w * b.size / ((1.9 * Math.sin(ROPE) + Math.cos(ROPE)) * Math.sin(ROPE)), m = Math.max(1, Math.round(p / step)); return { ps, rs: 1 / m, pitch: p / m / step }; }
+    if (b.el === 'strands') { const { space, t } = strandFit(b, Math.round(0.005 * u * fx.keyline / w * 20) / 20); return { ps, rs: space, t }; }
+    return { ps, rs: drawnSpace(b, p, w) };
+  }
   // A path element along one side; cuts ([s0, s1] along the side) leave gaps that end in a collar and two curls.
-  function pathOne(b, side, w, colors, Q, cuts = []) {
-    const { fx, u, idp } = Q.cx, all = pathAlong(side, b.curve, b.period * w, b.amp * w), Wr = w * b.size;
-    const draw = pts => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size) : b.el === 'strands' ? strandsSVG(pts, w, colors, fx, u, idp, b.strand) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
-    const studs = () => b.el === 'rope' && b.curve === 'swag' ? cusps(side, b.period * w, b.amp * w) : [];
-    if (!cuts.length) return draw(all) + studs().map(([x, y]) => `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`).join('');
-    const wk = walker(side), len = wk.len, N = all.length - 1, runs = runsOf(len, cuts), inCut = s => cuts.some(([c0, c1]) => s > c0 && s < c1);
+  // g: the side's grid (sideGrid) and the band's spacings (pathChoices). The path's phase is on the grid from the side's
+  // middle; the rider's phase runs along the path's arc length, so a run cut by a piece keeps the side's repeats.
+  function pathOne(b, side, w, colors, Q, cuts, g) {
+    const { fx, u, idp } = Q.cx, Wr = w * b.size, { len, U, mid } = g, off = b.shift === 'between' ? 0.5 : 0;
+    const pp = pathPhase(len, mid, g.ps * U, off), all = pathAlong(side, b.curve, pp, b.amp * w), N = all.length - 1, cum = [0];
+    for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(all[i][0] - all[i - 1][0], all[i][1] - all[i - 1][1]));
+    const arcLen = cum[N], j = mid / len * N, i0 = Math.min(N - 1, Math.floor(j)), arcMid = cum[i0] + (cum[i0 + 1] - cum[i0]) * (j - i0);
+    const rp = pathPhase(arcLen, arcMid, g.rs * U * arcLen / len, off);
+    const draw = (pts, ph) => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size, ph) : b.el === 'strands' ? strandsSVG(pts, w, colors, fx, u, idp, g.t, ph) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp, ph) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed, null, g.pitch, ph);
+    const studs = () => b.el === 'rope' && b.curve === 'swag' ? cusps(side, pp, b.amp * w) : [];
+    if (!cuts.length) return draw(all, rp) + studs().map(([x, y]) => `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`).join('');
+    const runs = runsOf(len, cuts), inCut = s => cuts.some(([c0, c1]) => s > c0 && s < c1);
     const collarR = b.el === 'rope' ? Math.max(0.21 * w, 0.55 * Wr) : 0.25 * w;
     let s = '', ends = '';
     for (const [a, z] of runs) {
-      const pts = all.slice(Math.round(a / len * N), Math.round(z / len * N) + 1);
-      const run = pts.length >= 2 ? draw(pts) : '';
+      const r0 = Math.round(a / len * N), pts = all.slice(r0, Math.round(z / len * N) + 1);
+      const run = pts.length >= 2 ? draw(pts, rp.from(cum[r0])) : '';
       if (!run) continue; // nothing drawn (strands on a run under 0.75·P0): no collar or curls either
       s += run;
       for (const [at, toward] of [[a, -1], [z, 1]]) {
@@ -787,7 +810,10 @@
     for (const [x, y] of studs()) if (!inCut(nearestS(side, [x, y]))) s += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`;
     return s + ends;
   }
-  const pathBand = (b, shape, W, H, c, w, colors, Q, cuts = [[], [], [], []]) => sides(shape, W, H, c).map((side, k) => pathOne(b, side, w, colors, Q, cuts[k])).join('');
+  function pathBand(b, shape, W, H, c, w, colors, Q, cuts, units) {
+    const choices = pathChoices(b, units[0].p, w, Q.cx.u, Q.cx.fx);
+    return sides(shape, W, H, c).map((seg, k) => pathOne(b, seg, w, colors, Q, cuts[k], { ...sideGrid(seg, k, shape, units), ...choices })).join('');
+  }
 
   // ---------- Placed pieces and corner pieces, centred at (0, 0) with radius r ----------
   function pieceSVG(kind, r, colors, fx, idp = 'b0', u = 480, opts = {}) {
@@ -1083,11 +1109,10 @@
       const o = band({ el: b.motif, w: b.w, bg: b.bg, fg: b.fg, fg2: b.fg2, seed: Math.floor(rs() * 2 ** 31) });
       if (o.bg >= 0 && rp() < 0.5 * richness) o.ground = pk(['diamond', 'dots']);
       if (PATH_ELEMENTS.includes(o.el)) {
-        Object.assign(o, { w: W[5], curve: pk(o.el === 'rope' ? ['straight', 'wave', 'swag'] : ['straight', 'wave']), period: q(2.6, 4, 2), amp: q(0.15, 0.25, 3), density: q(0.3, 0.7, 2) });
+        Object.assign(o, { w: W[5], curve: pk(o.el === 'rope' ? ['straight', 'wave', 'swag'] : ['straight', 'wave']), pathSpace: snapPath(q(2.6, 4, 2) * W[5] / SCALE.unit), amp: q(0.15, 0.25, 3), density: q(0.3, 0.7, 2) });
         o.size = o.el === 'rope' ? q(0.45, 0.6, 2) : o.el === 'plait' ? 0.9 : 1;
         if (o.el === 'rope') o.fg = 5;
       }
-      if (PATH_ELEMENTS.includes(o.el)) o.pathSpace = naturalPath(o);
       if (hasSpace(o)) o.space = naturalSpace(o);
       return o;
     });
@@ -1104,7 +1129,7 @@
   const giltDots = band({ el: 'dots', w: W[2], bg: 5, fg: 2, fg2: 3, seed: 1 }), beads = band({ el: 'beads', w: W[2], bg: 2, fg: 4, fg2: 3, seed: 3 });
   const BUILTIN = [
     { id: 'gilt-plait', name: 'Gilt plait', spec: { fx: PAINTED, corner: 'block', bands: [giltDots, band({ el: 'plait', w: W[5], bg: 3, fg: 2, fg2: 4, ground: 'dots', size: 1, seed: 2 }), beads] } },
-    { id: 'rope-swag', name: 'Rope swag', spec: { fx: PAINTED, corner: 'boss', bands: [giltDots, band({ el: 'rope', w: W[5], bg: 0, fg: 5, fg2: 2, ground: 'diamond', curve: 'swag', period: 2.6, amp: 0.2, size: 0.42, seed: 5 }), beads] } },
+    { id: 'rope-swag', name: 'Rope swag', spec: { fx: PAINTED, corner: 'boss', bands: [giltDots, band({ el: 'rope', w: W[5], bg: 0, fg: 5, fg2: 2, ground: 'diamond', curve: 'swag', pathSpace: 3, amp: 0.2, size: 0.42, seed: 5 }), beads] } },
     { id: 'scrolling-vine', name: 'Scrolling vine', spec: { fx: PAINTED, corner: 'rosette', bands: [giltDots, band({ el: 'scroll', w: W[5], bg: 0, fg: 1, fg2: 2, ground: 'diamond', density: 0.5, seed: 9 }), beads] } },
     { id: 'simple-rule', name: 'Simple rule', spec: { fx: { keyline: 0.6, shade: 0.5, shadow: 0.3, wobble: 0.2, grain: 0.2 }, corner: 'block', bands: [band({ el: 'dots', w: W[2], bg: 3, fg: 4, fg2: 2, seed: 4 })] } },
   ].map(e => ({ ...e, spec: cleanSpec(e.spec) }));
@@ -1146,12 +1171,13 @@
     const top = outlinePts(shape, W, H, c).slice(1, -1), sy = top[0][1];
     return [[[c, H - c], [c, sy]], top, [[W - c, sy], [W - c, H - c]], [[W - c, H - c], [c, H - c]]];
   }
-  // A side displaced along its outward normal by a curve with a whole number of waves, sampled every <= 2 px.
-  // Swag: cusps (studs) on the outer side, loops hanging in towards the text.
+  // A side displaced along its outward normal by a curve following a phase over the side (whole at both ends), or a
+  // whole number of waves of about period px, sampled every <= 2 px. Swag: cusps (studs) on the outer side, loops
+  // hanging in towards the text.
   function pathAlong(seg, curve, period, amp) {
-    const wk = walker(seg), len = wk.len, n = Math.max(1, Math.round(len / period)), N = Math.max(2, Math.ceil(len / 2));
-    const off = curve === 'wave' ? s => amp * Math.sin(2 * Math.PI * s * n / len)
-      : curve === 'swag' ? s => amp - 2 * amp * Math.abs(Math.sin(Math.PI * s * n / len)) : () => 0;
+    const wk = walker(seg), len = wk.len, ph = typeof period === 'number' ? wholePhase(len, period) : period, N = Math.max(2, Math.ceil(len / 2));
+    const off = curve === 'wave' ? s => amp * Math.sin(2 * Math.PI * ph.at(s))
+      : curve === 'swag' ? s => amp - 2 * amp * Math.abs(Math.sin(Math.PI * ph.at(s))) : () => 0;
     const out = [];
     for (let k = 0; k <= N; k++) {
       const s = len * k / N, [x, y, a] = wk.at(s), r = a * Math.PI / 180, o = off(s);
@@ -1184,7 +1210,7 @@
   // units: from borderUnits. On an arched top every band holds the same number of units, so they line up by angle.
   function motifRing(shape, W, H, c, w, b, colors, blocks, Q, cuts = [[], [], [], []], units = sideUnits(shape, W, H, c, SCALE.unit * w / b.w)) {
     const segs = sides(shape, W, H, c), sy = segs[1][0][1], M = tileOf(b), space = drawnSpace(b, units[0].p, w);
-    let o = segs.map((seg, k) => {
+    let o = PATH_ELEMENTS.includes(b.el) ? '' : segs.map((seg, k) => { // a path band draws its own pattern: corner blocks only
       const { len, U, mid } = sideGrid(seg, k, shape, units);
       const tiles = bandTiles(b, w, U, mid, w / 2, len - w / 2, space).filter(x => !cuts[k].some(([c0, c1]) => x.s + x.L / 2 > c0 && x.s - x.L / 2 < c1));
       return drawTiles(seg, tiles, M, w, colors, Q);
@@ -1236,7 +1262,7 @@
       const c = colorsOf(pal, b);
       if (b.el === 'rope' || (b.el === 'strands' && (b.strand || STRAND).look === 'rope')) use.rope = true;
       const path = PATH_ELEMENTS.includes(b.el), cuts = cutsFor(d, w, path);
-      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts, units)}</g>`;
+      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts, units) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts, units)}</g>`;
       rules.push(d);
       d += w;
     }
@@ -1260,7 +1286,8 @@
       farea = `M${f(x0)},${f(y0)}H${f(x1)}V${f(y0 + fb)}H${f(x0)}Z`;
       s += groundSVG(z, pal, farea, `M${f(x0)},${f(y0 + e)}H${f(x1)}`, `M${f(x0)},${f(y0 + fb - e)}H${f(x1)}`, idp, u, use);
       const line = [[x0, y0 + fb / 2], [x1, y0 + fb / 2]], fz = { el: z.el, w: SCALE.frieze * 0.86, density: 0.5, shift: 'on' }; // on the bottom side's unit
-      s += `<g${S}>${PATH_ELEMENTS.includes(z.el) ? pathOne({ ...BAND, el: z.el, size: 0.7 }, line, w, c, Q) : drawTiles(line, bandTiles(fz, w, units[3].unit, nearestS(line, units[3].at), 0, x1 - x0, drawnSpace(fz, units[3].p, w)), M, w, c, Q)}</g>`;
+      const zp = { ...BAND, ...fz, size: 0.7 }, path = () => pathOne(zp, line, w, c, Q, [], { ...sideGrid(line, 3, shape, units), ...pathChoices(zp, units[3].p, w, u, fx) });
+      s += `<g${S}>${PATH_ELEMENTS.includes(z.el) ? path() : drawTiles(line, bandTiles(fz, w, units[3].unit, nearestS(line, units[3].at), 0, x1 - x0, drawnSpace(fz, units[3].p, w)), M, w, c, Q)}</g>`;
       if (z.el === 'rope') use.rope = true;
       s += `<path d="M${f(x0)},${f(y0)}H${f(x1)}" stroke="${rc}" stroke-width="${f(rw)}"/>`;
     }
@@ -1317,7 +1344,7 @@
     };
   }
 
-  const API = { hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
