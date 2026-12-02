@@ -174,7 +174,7 @@
       const top = [x - D[0] * h, y - D[1] * h], bot = [x + D[0] * h, y + D[1] * h], [qt, dt] = cuts[k], [ql, dl] = cuts[k + 1];
       // at a swag's cusp the cut lines swing hard and a corner can fly off: fall back to the plain rectangle's corner there
       const lim = 1.3 * Math.hypot(h, T / 2), keep = (q, end, side) => (Math.hypot(q[0] - x, q[1] - y) <= lim ? q : [end[0] + N[0] * side * T / 2, end[1] + N[1] * side * T / 2]);
-      out.push({ UT: keep(meet(qt, dt, top, N), top, 1), UL: keep(meet(ql, dl, top, N), top, -1), DL: keep(meet(ql, dl, bot, N), bot, -1), DT: keep(meet(qt, dt, bot, N), bot, 1), c: [x, y], ang: Math.atan2(D[1], D[0]) * 180 / Math.PI });
+      out.push({ UT: keep(meet(qt, dt, top, N), top, 1), UL: keep(meet(ql, dl, top, N), top, -1), DL: keep(meet(ql, dl, bot, N), bot, -1), DT: keep(meet(qt, dt, bot, N), bot, 1), c: [x, y], s: (k + 0.5) * step, ang: Math.atan2(D[1], D[0]) * 180 / Math.PI });
     }
     return out;
   }
@@ -182,17 +182,20 @@
   // rx along it (dark where it tucks under), ry across it (lit leading edge).
   const ropeDefs = idp => `<linearGradient id="${idp}-rx"><stop offset="0" stop-color="#2a1a06" stop-opacity=".5"/><stop offset=".3" stop-color="#2a1a06" stop-opacity="0"/><stop offset=".72" stop-color="#2a1a06" stop-opacity="0"/><stop offset="1" stop-color="#2a1a06" stop-opacity=".45"/></linearGradient>` +
     `<linearGradient id="${idp}-ry" x2="0" y2="1"><stop offset=".1" stop-color="#fff4cc" stop-opacity=".65"/><stop offset=".45" stop-color="#fff4cc" stop-opacity="0"/><stop offset=".68" stop-color="#3a2405" stop-opacity="0"/><stop offset="1" stop-color="#3a2405" stop-opacity=".5"/></linearGradient>`;
-  function ropeSVG(pts, Wr, colors, fx, u, idp = 'b0', seed = 0) {
+  // keep(k, piece), when given, picks the pieces to draw; the rng still draws once per piece, so each keeps its tone
+  function ropeSVG(pts, Wr, colors, fx, u, idp = 'b0', seed = 0, keep = null) {
     const r = rng(seed), ink = colors.ink || '#2a2521', tones = [colors.fg, lighten(colors.fg, 0.04), lighten(colors.fg, -0.04)];
     const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], P2 = a => `${f(a[0])},${f(a[1])}`;
     const round = (U, V, W) => { const p1 = lerp(V, U, 0.75), p2 = lerp(V, W, 0.39), c1 = lerp(p1, V, 0.55), c2 = lerp(p2, V, 0.55); return `L${P2(p1)}C${P2(c1)} ${P2(c2)} ${P2(p2)}`; };
     let s = '';
-    for (const p of ropePieces(pts, Wr)) {
+    for (const [k, p] of ropePieces(pts, Wr).entries()) {
+      const tone = tones[Math.floor(r() * 3)];
+      if (keep && !keep(k, p)) continue;
       const t = -p.ang * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
       const loc = ([x, y]) => { const dx = x - p.c[0], dy = y - p.c[1]; return [dx * ct - dy * st, dx * st + dy * ct]; };
       const [UT, UL, DL, DT] = [p.UT, p.UL, p.DL, p.DT].map(loc), d = `M${P2(UT)}${round(UT, UL, DL)}L${P2(DL)}${round(DL, DT, UT)}Z`;
       const el = a => `<path d="${d}" ${a}/>`;
-      s += `<g transform="translate(${f(p.c[0])} ${f(p.c[1])}) rotate(${f(p.ang)})">${el(`fill="${tones[Math.floor(r() * 3)]}"`)}` +
+      s += `<g transform="translate(${f(p.c[0])} ${f(p.c[1])}) rotate(${f(p.ang)})">${el(`fill="${tone}"`)}` +
         (fx.shade > 0 ? el(`fill="url(#${idp}-ry)" opacity="${f(fx.shade)}"`) + el(`fill="url(#${idp}-rx)" opacity="${f(fx.shade)}"`) : '') +
         (fx.keyline > 0 ? el(`fill="none" stroke="${ink}" stroke-width="${f(0.0024 * u * fx.keyline)}" stroke-linejoin="round"`) : '') + '</g>';
     }
@@ -426,7 +429,7 @@
     for (const st of strands) for (const pc of st.pieces) {
       const L = pc.cum[pc.cum.length - 1], n = Math.max(2, Math.ceil(L / 1.5));
       pc.len = L; pc.step = L / n; pc.grid = [];
-      for (let k = 0; k <= n; k++) pc.grid.push(P2(point(pc, L * k / n)));
+      if (t.look !== 'rope') for (let k = 0; k <= n; k++) pc.grid.push(P2(point(pc, L * k / n))); // rope draws its own pieces
     }
     const seg = (pc, a, b) => { // the piece between arc lengths a and b
       a = Math.max(0, a); b = Math.min(pc.len, b);
@@ -447,13 +450,20 @@
       const [gl, el] = side(k > 0 ? m - ev[k - 1] : Infinity), [gr, er] = side(k < ev.length - 1 ? ev[k + 1] - m : Infinity);
       return { i: top ? x.j : x.i, pc, m, a: m - gl, b: m + gr, a2: m - el, b2: m + er };
     });
-    return { strands, sw, redraws, seg };
+    return { strands, sw, redraws, seg, t };
   }
   function strandsSVG(pts, w, colors, fx, u, idp = 'b0', t = STRAND) {
     const L = strandLayout(pts, w, fx, u, t);
     if (!L) return '';
     const cx = { fx, u, ink: colors.ink || '#2a2521', idp }, cols = [colors.fg, colors.fg2, colors.paper, colors.gold], { sw, seg } = L;
     let s = '';
+    if (L.t.look === 'rope') { // redraw the top strand's own pieces centred within each stretch, so the bars line up; one pass per piece
+      const rope = (pc, i, keep) => ropeSVG(pc.pts, sw, { ...colors, fg: cols[i] }, fx, u, idp, i, keep), tops = new Map();
+      L.strands.forEach((st, i) => { for (const pc of st.pieces) s += rope(pc, i); });
+      for (const r of L.redraws) { if (!tops.has(r.pc)) tops.set(r.pc, { i: r.i, at: [] }); tops.get(r.pc).at.push(r); }
+      for (const [pc, { i, at }] of tops) s += rope(pc, i, (k, p) => at.some(r => p.s >= r.a && p.s <= r.b));
+      return s;
+    }
     L.strands.forEach((st, i) => { for (const pc of st.pieces) s += strand('M' + pc.grid.join('L'), cols[i], sw, cx); });
     // no shadow at each crossing, as for the plait
     for (const r of L.redraws) s += strand(seg(r.pc, r.a2, r.b2), cols[r.i], sw, cx, seg(r.pc, r.a, r.b));
@@ -1032,7 +1042,7 @@
       const w = b.w * u * width;
       s += groundSVG(b, pal, ring(d) + ring(d + w), ring(d + e), ring(d + w - e), idp, u, use);
       const c = colorsOf(pal, b);
-      if (b.el === 'rope') use.rope = true;
+      if (b.el === 'rope' || (b.el === 'strands' && (b.strand || STRAND).look === 'rope')) use.rope = true;
       const path = PATH_ELEMENTS.includes(b.el), cuts = cutsFor(d, w, path);
       s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts)}</g>`;
       rules.push(d);

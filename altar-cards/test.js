@@ -144,7 +144,8 @@ assert.deepStrictEqual(B.cleanLibrary([{ id: 'x', name: '  ', spec: null }, 'jun
 // speed: heaviest border on the largest center card
 const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: [...['rope', 'plait', 'scroll'].map(el => ({ ...ds.bands[0], el, w: 0.05, curve: 'wave' })),
   { ...ds.bands[0], el: 'shapes', w: 0.012, shape: { kind: 'star8', size: 1, level: 3, turn: 'upright' }, shape2: { kind: 'fleur', size: 1, level: 3, turn: 'alt' }, links: 'diagonal', density: 1 },
-  { ...ds.bands[0], el: 'strands', w: 0.05, strand: { n: 4, wave: 0.85, cross: 8, lobe: 0.2, loop: 0.6, look: 'smooth' } }] });
+  { ...ds.bands[0], el: 'strands', w: 0.05, strand: { n: 4, wave: 0.85, cross: 8, lobe: 0.2, loop: 0.6, look: 'smooth' } },
+  { ...ds.bands[0], el: 'strands', w: 0.05, strand: { n: 2, wave: 0.6, cross: 3, lobe: 0, loop: 0, look: 'rope' } }] });
 const t0 = Date.now(); B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5); assert.ok(Date.now() - t0 < 150, 'borderSVG under 150 ms');
 const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg.match(/stroke="#2a2521"/g) || []).length; // capitals are painted too
 assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
@@ -527,7 +528,8 @@ assert.ok(B.PATH_ELEMENTS.includes('strands'));
 assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' });
 const sjk = stb({ strand: { n: 9.5, wave: 'x', cross: -2, lobe: 'x', loop: -1, look: 'chain' }, curve: 'swag' });
 assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 1, lobe: 0, loop: 0, look: 'smooth' }); // already within the limits, so Task 3's clamp leaves it
-assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, B.clampStrand({ n: 4, wave: 0.1, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' })); // ranges, then the limits
+assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.35, cross: 2.5, lobe: 0.05, loop: 0, look: 'rope' }); // ranges, then the limits
+assert.strictEqual(stb({ strand: { n: 1, wave: 0.05, cross: 2, lobe: 0, loop: 0, look: 'smooth' } }).bands[0].strand.wave, 0.1, 'wave cleans up to 0.1');
 assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sjk))), sjk);
 assert.deepStrictEqual(stb({ strand: 'junk' }).bands[0].strand, B.STRAND);
@@ -584,12 +586,26 @@ for (let k = 0; k < 25; k++) {
 // cleaning applies the limits; drawing applies them too, so a slider dragged past a limit draws the limit
 const og = { ...TW, wave: 0.8, cross: 3, lobe: 1 };
 assert.deepStrictEqual(stb({ strand: og }).bands[0].strand, B.clampStrand(og));
-const Qc = B.painter({ fx: ds.fx, u: 300, ink: '#2a2521', idp: 't' }), cc = { fg: '#3d7a56', fg2: '#dc7444', paper: '#ffffff', gold: '#c4963e', ink: '#2a2521' };
+const cc = { fg: '#3d7a56', fg2: '#dc7444', paper: '#ffffff', gold: '#c4963e', ink: '#2a2521' };
 assert.strictEqual(B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', og), B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', B.clampStrand(og, Math.round(0.005 * 300 / 20 * 20) / 20)));
 // the narrowest band with full outlines: inside the band, and within the limits for its outline
 {
   const s0 = B.cleanSpec({ ...ds, fx: { ...ds.fx, keyline: 1 }, bands: [{ ...ds.bands[0], el: 'strands', w: 0.012, strand: FS }] });
   B.borderSVG(s0, pal, 'round', 700, 900, 300); // draws without throwing
   assert.ok(B.strandCheck(B.clampStrand(FS, 0.4), 0.4), 'narrowest band with outlines stays within the limits');
+}
+// rope look: today's rope pieces along each strand; ropeSVG unchanged without keep; nothing inside a cut
+const rwv = B.pathAlong([[0, 50], [600, 50]], 'wave', 120, 10), rc = { fg: '#c4963e', ink: '#2a2521' };
+assert.strictEqual(B.ropeSVG(rwv, 14, rc, ds.fx, 480, 'b0', 3), B.ropeSVG(rwv, 14, rc, ds.fx, 480, 'b0', 3, null));
+const half = B.ropeSVG(rwv, 14, rc, ds.fx, 480, 'b0', 3, k => k % 2 === 0), full = B.ropeSVG(rwv, 14, rc, ds.fx, 480, 'b0', 3);
+assert.ok(half.length < full.length && full.includes(half.slice(0, 200)), 'kept pieces draw as they do in full');
+const RT = { n: 2, wave: 0.6, cross: 2, lobe: 0, loop: 0, look: 'rope' };
+const ropeSt = stb({ strand: RT, w: 0.06 });
+assert.ok(B.borderSVG(ropeSt, pal, 'square', 700, 900, 300).svg.includes('-rx)'), 'rope look uses the rope shading');
+{
+  const stop = B.cleanSpec({ ...ropeSt, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop' }] });
+  const p = B.piecePlaces(stop, 'square', 700, 900, 300, 1)[0];
+  const near = [...B.borderSVG(stop, pal, 'square', 700, 900, 300, 1).svg.matchAll(/translate\(([\d.]+) ([\d.]+)\) rotate/g)].map(m => [+m[1], +m[2]]).filter(([x]) => Math.abs(x - p.x) < 15);
+  assert.ok(near.length > 20 && near.every(([, y]) => Math.abs(y - p.y) > p.r), 'rope strands stop short of the piece');
 }
 console.log('ok');
