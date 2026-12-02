@@ -555,6 +555,12 @@ const alt = (t, x0 = 0, x1 = 900) => {
 assert.ok(alt(TW).length > 20 && alt(PL).length > 20 && alt(FS).length > 20);
 assert.ok(alt(LO).some(x => x.i === x.j), 'a loop crosses itself');
 alt(FS, 37, 811); alt(LO, 37, 811);
+// a redraw through a crossing never reaches another crossing of its strand, where that strand may go under
+{
+  const L = B.strandLayout([[0, 0], [900, 0]], 40, { keyline: 1 }, 800, FS); // w = 0.05u, full outlines
+  assert.ok(L.redraws.length > 20 && L.redraws.every(r => r.a < r.m && r.m < r.b && r.a2 <= r.a && r.b <= r.b2));
+  assert.ok(L.redraws.every(r => r.pc.events.every(m => m === r.m || m < r.a || m > r.b)), 'redraws stop short of the next crossing');
+}
 // a strands band draws, on square and arched cards, and splits round a piece
 const sb2 = stb();
 for (const shape of ['square', 'pointed']) assert.ok(B.borderSVG(sb2, pal, shape, 700, 900, 300).svg.length > B.borderSVG(stb({ el: 'plain' }), pal, shape, 700, 900, 300).svg.length, 'strands draw ' + shape);

@@ -311,11 +311,14 @@
     });
     return out.map(({ i, j, ki, kj, x, y, phi, ma, pa }) => ({ i, j, ki, kj, x, y, phi, over: (ma + s[pa]) % 2 === 0 ? 'i' : 'j' }));
   }
-  function strandsSVG(pts, w, colors, fx, u, idp = 'b0', t = STRAND) {
-    const F = pathFrame(pts), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, kw0 = 0.005 * u * fx.keyline;
+  // One run's strands along polyline pts: each strand's clipped pieces (pts, cum arc lengths, grid of written points,
+  // events: arc lengths of its crossing events) and, for each crossing, the top strand's redraw: piece pc, strand i,
+  // outline stretch [a, b] and colour stretch [a2, b2] in arc length. Null when the run is too short.
+  function strandLayout(pts, w, fx, u, t = STRAND) {
+    const F = pathFrame(pts), kw0 = 0.005 * u * fx.keyline;
     const c = strandCurves(t, F.len, w, w * strandWidth(t.n, t.look) + kw0);
-    if (!c) return '';
-    const { lines, P, sw } = c, kw = sw + kw0, cols = [colors.fg, colors.fg2, colors.paper, colors.gold];
+    if (!c) return null;
+    const { lines, P, sw } = c, kw = sw + kw0;
     // clip each strand to 0 <= x <= len into pieces of mapped points with their arc lengths; segment k's clipped start is
     // point ci[k] of piece pi[k]
     const strands = lines.map(l => {
@@ -355,14 +358,31 @@
       a = Math.max(0, a); b = Math.min(pc.len, b);
       return 'M' + [P2(point(pc, a)), ...pc.grid.slice(Math.floor(a / pc.step) + 1, Math.ceil(b / pc.step)), P2(point(pc, b))].join('L');
     };
+    // where each crossing event sits on its strand's piece
+    const e = 0.003 * u, xs = strandCrossings(lines, 0, F.len);
+    const place = (i, k, x) => { const st = strands[i], pc = st.pieces[st.pi[k]], q0 = pc.pts[st.ci[k]], [px, py] = F.at(x.x, x.y); return { pc, m: pc.cum[st.ci[k]] + Math.hypot(px - q0[0], py - q0[1]) }; };
+    const at = xs.map(x => [place(x.i, x.ki, x), place(x.j, x.kj, x)]);
+    for (const st of strands) for (const pc of st.pieces) pc.events = [];
+    for (const ev of at) for (const p of ev) p.pc.events.push(p);
+    for (const st of strands) for (const pc of st.pieces) { pc.events.sort((p, q) => p.m - q.m).forEach((p, k) => { p.k = k; }); pc.events = pc.events.map(p => p.m); }
+    // the top strand's stretch through each crossing, each side capped short of the next event on that strand, so a
+    // redraw never covers a crossing where this strand goes under
+    const redraws = xs.map((x, n) => {
+      const top = x.over === 'i' ? 0 : 1, { pc, m, k } = at[n][top], ev = pc.events;
+      const side = gap => { const g = Math.min(P / 4, kw / Math.sin(x.phi), 0.45 * gap); return [g, g + Math.min(e, 0.5 * gap - g)]; };
+      const [gl, el] = side(k > 0 ? m - ev[k - 1] : Infinity), [gr, er] = side(k < ev.length - 1 ? ev[k + 1] - m : Infinity);
+      return { i: top ? x.j : x.i, pc, m, a: m - gl, b: m + gr, a2: m - el, b2: m + er };
+    });
+    return { strands, sw, redraws, seg };
+  }
+  function strandsSVG(pts, w, colors, fx, u, idp = 'b0', t = STRAND) {
+    const L = strandLayout(pts, w, fx, u, t);
+    if (!L) return '';
+    const cx = { fx, u, ink: colors.ink || '#2a2521', idp }, cols = [colors.fg, colors.fg2, colors.paper, colors.gold], { sw, seg } = L;
     let s = '';
-    strands.forEach((st, i) => { for (const pc of st.pieces) s += strand('M' + pc.grid.join('L'), cols[i], sw, cx); });
-    const e = 0.003 * u; // no shadow at each crossing, as for the plait
-    for (const x of strandCrossings(lines, 0, F.len)) {
-      const i = x.over === 'i' ? x.i : x.j, k = x.over === 'i' ? x.ki : x.kj, st = strands[i], pc = st.pieces[st.pi[k]], q0 = pc.pts[st.ci[k]];
-      const [px, py] = F.at(x.x, x.y), m = pc.cum[st.ci[k]] + Math.hypot(px - q0[0], py - q0[1]), g = Math.min(P / 4, kw / Math.sin(x.phi));
-      s += strand(seg(pc, m - g - e, m + g + e), cols[i], sw, cx, seg(pc, m - g, m + g));
-    }
+    L.strands.forEach((st, i) => { for (const pc of st.pieces) s += strand('M' + pc.grid.join('L'), cols[i], sw, cx); });
+    // no shadow at each crossing, as for the plait
+    for (const r of L.redraws) s += strand(seg(r.pc, r.a2, r.b2), cols[r.i], sw, cx, seg(r.pc, r.a, r.b));
     return s;
   }
 
@@ -1020,7 +1040,7 @@
     };
   }
 
-  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
