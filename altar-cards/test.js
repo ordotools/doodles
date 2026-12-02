@@ -70,6 +70,13 @@ assert.strictEqual(bad.fx.grain, 1);
 assert.deepStrictEqual(bad.pieces, []);
 assert.deepStrictEqual(B.cleanSpec(null), ds);
 assert.deepStrictEqual(B.genBorder(42, 0.9, A.PALETTES.chromolith), B.genBorder(42, 0.9, A.PALETTES.chromolith));
+// the generator spaces its tile bands on the unit and staggers them
+for (const seed of [1, 7, 42, 99]) {
+  const g = B.genBorder(seed, 0.9, A.PALETTES.chromolith), grid = g.bands.filter(B.onGrid);
+  assert.strictEqual(g.v, 2);
+  assert.ok(grid.every(b => B.SPACES.includes(b.space)) && grid.every((b, i) => b.shift === (i % 2 ? 'between' : 'on')));
+  assert.deepStrictEqual(B.cleanSpec(g).bands.map(b => b.space), g.bands.map(b => b.space), 'cleaning keeps the generator\'s spacing');
+}
 assert.deepStrictEqual(B.cleanSpec(B.genBorder(7, 0.6, A.PALETTES.chromolith)), B.genBorder(7, 0.6, A.PALETTES.chromolith));    // generator output is already clean
 assert.strictEqual(B.col(A.PALETTES.gothic, 5), A.PALETTES.gothic.gold);
 // paths along a side: whole waves per side, ending at the corners
@@ -288,10 +295,11 @@ assert.strictEqual(B.cleanSpec({ palette: 'custom', custom: { colors: [] } }).pa
 assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field unless custom');
 
 // ---------- symmetry part 1: shapes and pieces ----------
-// Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work. Bands-only output must never change.
-const GOLD_BANDS = [["b:gilt-plait","square",3371278069],["b:gilt-plait","round",1218027739],["b:rope-swag","square",2603032272],["b:rope-swag","round",1202583921],["b:scrolling-vine","square",3143551526],["b:scrolling-vine","round",2093074324],["b:simple-rule","square",3987710725],["b:simple-rule","round",3960290461],["g:0","square",836477602],["g:0","round",2654964346],["g:1","square",3087756871],["g:1","round",3721729983],["g:2","square",1701030633],["g:2","round",1070341531],["g:3","square",1145988636],["g:3","round",146637610],["g:4","square",4169492442],["g:4","round",3788668514],["g:5","square",297356205],["g:5","round",1936883919]];
+// Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work and re-recorded for the rhythm work (spec v2,
+// tiles on the common unit). Bands-only output must not change by accident.
+const GOLD_BANDS = [["b:gilt-plait","square",240149573],["b:gilt-plait","round",165573195],["b:rope-swag","square",208607564],["b:rope-swag","round",1572459589],["b:scrolling-vine","square",4216020561],["b:scrolling-vine","round",963282344],["b:simple-rule","square",1973105776],["b:simple-rule","round",808485045],["g:0","square",3830639424],["g:0","round",2522420626],["g:1","square",3415440274],["g:1","round",1928716047],["g:2","square",404254837],["g:2","round",3969413279],["g:3","square",2843547706],["g:3","round",2496318091],["g:4","square",707719810],["g:4","round",3215544223],["g:5","square",1918290980],["g:5","round",1968416003]];
 // GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same.
-const GOLD_PIECES = [["B:rope-swag","square",1939510352],["B:rope-swag","round",1298388664],["B:scrolling-vine","square",3241232411],["B:scrolling-vine","round",309549317],["P","square",474047746],["P","round",1275973071]];
+const GOLD_PIECES = [["B:rope-swag","square",3330030880],["B:rope-swag","round",2236925565],["B:scrolling-vine","square",4246483711],["B:scrolling-vine","round",1689855763],["P","square",229279648],["P","round",8865651]];
 const goldSpec = name => {
   const [k, v] = name.split(':');
   if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
@@ -689,4 +697,17 @@ const wideDots = { el: 'dots', w: B.SCALE.bands[6], space: 0.25, density: 0.5 },
 assert.ok(B.drawnSpace(wideDots, Uq, wq) * Uq / B.tilesPer(wideDots) >= B.minTile(wideDots) * wq && B.drawnSpace(wideDots, Uq, wq) > 0.25);
 assert.strictEqual(B.drawnSpace({ ...wideDots, w: B.SCALE.bands[0], space: 1 }, Uq, B.SCALE.bands[0] * 300), 1);
 assert.deepStrictEqual(['dots', 'florets', 'checker'].map(el => B.tilesPer({ el })), [1, 2, 2]);
+// spec v2: tile bands carry a spacing and a shift, derived for old specs, kept as set when valid
+const v1spec = B.defaultSpec(); v1spec.v = 1; for (const b of v1spec.bands) { delete b.space; delete b.shift; }
+const v2 = B.cleanSpec(v1spec);
+assert.strictEqual(v2.v, 2);
+assert.deepStrictEqual(v2.bands.map(b => [b.space, b.shift]), [[0.5, 'on'], [1, 'between'], [0.5, 'on']]);
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(v2))), v2, 'idempotent');
+const junkSp = B.cleanSpec({ ...B.defaultSpec(), bands: [{ ...B.defaultSpec().bands[0], space: 'x', shift: 7 }] });
+assert.deepStrictEqual([junkSp.bands[0].space, junkSp.bands[0].shift], [0.5, 'on']);
+const kept = B.cleanSpec({ ...B.defaultSpec(), bands: [{ ...B.defaultSpec().bands[0], space: 3, shift: 'between' }] });
+assert.deepStrictEqual([kept.bands[0].space, kept.bands[0].shift], [3, 'between']);
+const noGrid = B.cleanSpec({ ...B.defaultSpec(), bands: ['plain', 'rope', 'strands'].map(el => ({ ...B.defaultSpec().bands[0], el, space: 1, shift: 'on' })) });
+assert.ok(noGrid.bands.every(b => !('space' in b) && !('shift' in b)), 'plain and path bands stay as today');
+assert.ok(B.BUILTIN.every(e => e.spec.bands.every(b => !B.onGrid(b) || (B.SPACES.includes(b.space) && ['on', 'between'].includes(b.shift)))));
 console.log('ok');

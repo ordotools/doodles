@@ -26,9 +26,9 @@
   const BAND = { el: 'plain', w: W[3], bg: 0, fg: 1, fg2: 2, ground: 'flat', curve: 'straight', period: 3, amp: 0, size: 0.6, density: 0.5, seed: 0 };
   const band = o => ({ ...BAND, ...o });
   const defaultSpec = () => ({
-    v: 1, palette: 'chromolith',
+    v: 2, palette: 'chromolith',
     fx: { keyline: 1, shade: 0.8, shadow: 0.7, wobble: 0.35, grain: 0.35 },
-    bands: [band({ el: 'dots', w: W[2], bg: 3, fg: 4, fg2: 2, seed: 1 }), band({ el: 'meander', w: W[4], bg: 0, fg: 4, fg2: 2, seed: 2 }), band({ el: 'beads', w: W[2], bg: 2, fg: 4, fg2: 3, seed: 3 })],
+    bands: [band({ el: 'dots', w: W[2], bg: 3, fg: 4, fg2: 2, seed: 1, space: 0.5, shift: 'on' }), band({ el: 'meander', w: W[4], bg: 0, fg: 4, fg2: 2, seed: 2, space: 1, shift: 'between' }), band({ el: 'beads', w: W[2], bg: 2, fg: 4, fg2: 3, seed: 3, space: 0.5, shift: 'on' })],
     corner: 'block', pieces: [], frieze: null,
   });
   const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -57,12 +57,24 @@
       links: one(b.links, LINKS, 'none'), link: slot(b.link, 5),
     };
     const strand = b.el === 'strands' ? { strand: cleanStrand(b.strand) } : {};
-    return {
+    const o = {
       el: b.el, w: snap(num(b.w, W[0], W[6], BAND.w)), bg: slot(b.bg, BAND.bg, true), fg: slot(b.fg, BAND.fg), fg2: slot(b.fg2, BAND.fg2),
       ground: one(b.ground, GROUNDS, 'flat'), curve: one(b.curve, b.el === 'strands' ? ['straight', 'wave'] : CURVES, 'straight'), period: num(b.period, 1.5, 8, BAND.period),
       amp: num(b.amp, 0, 0.35, BAND.amp), size: num(b.size, 0.3, 1, BAND.size), density: num(b.density, 0, 1, BAND.density),
       seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)), ...shapes, ...strand,
     };
+    // tile and shapes bands: a spacing kept as set, else worked out from how the band drew before the common unit;
+    // a missing shift is filled in by cleanSpec, which staggers the bands
+    if (onGrid(o)) { o.space = SPACES.includes(b.space) ? b.space : naturalSpace(o); if (SHIFTS.includes(b.shift)) o.shift = b.shift; }
+    return o;
+  }
+  const SHIFTS = ['on', 'between'];
+  const onGrid = b => !PATH_ELEMENTS.includes(b.el) && b.el !== 'plain';
+  // Bands without a shift alternate On, Between, On… so an old border gets the staggered look
+  function staggerBands(bands) {
+    let n = 0;
+    for (const b of bands) if (onGrid(b) && !b.shift) b.shift = SHIFTS[n++ % 2];
+    return bands;
   }
   // All bands together stay within 0.2u, so a border never crowds the text out. The widest band steps down one step at a
   // time until they fit, so every band stays on the scale (six bands at s0 come to 0.072, so this always ends).
@@ -95,9 +107,9 @@
     let palette = one(s.palette, [...Object.keys(Art.PALETTES), 'custom'], d.palette);
     if (palette === 'custom' && !custom) palette = d.palette;
     return {
-      v: 1, palette, ...(palette === 'custom' ? { custom } : {}),
+      v: 2, palette, ...(palette === 'custom' ? { custom } : {}),
       fx: Object.fromEntries(FX.map(k => [k, num(fx[k], 0, 1, d.fx[k])])),
-      bands: capWidths(Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands),
+      bands: staggerBands(capWidths(Array.isArray(s.bands) && s.bands.length ? s.bands.slice(0, 6).map(cleanBand) : d.bands)),
       corner: one(s.corner, [...CORNERS, ...Object.keys(SHAPES)], 'block'),
       ...(['all', 'top'].includes(s.cornerOn) ? { cornerOn: s.cornerOn } : {}),
       ...(typeof s.cornerSize === 'number' && isFinite(s.cornerSize) ? { cornerSize: num(s.cornerSize, 0.3, 2, 1) } : {}),
@@ -998,11 +1010,13 @@
         o.size = o.el === 'rope' ? q(0.45, 0.6, 2) : o.el === 'plait' ? 0.9 : 1;
         if (o.el === 'rope') o.fg = 5;
       }
+      if (onGrid(o)) o.space = naturalSpace(o);
       return o;
     });
+    staggerBands(out);
     const fs = 0.4 + 0.6 * richness;
     return {
-      v: 1, palette: 'chromolith', fx: { keyline: fs, shade: 0.8 * fs, shadow: 0.7 * fs, wobble: 0.35 * fs, grain: 0.35 * fs },
+      v: 2, palette: 'chromolith', fx: { keyline: fs, shade: 0.8 * fs, shadow: 0.7 * fs, wobble: 0.35 * fs, grain: 0.35 * fs },
       bands: out, corner: capitals ? 'capitals' : 'block', pieces: [], frieze,
     };
   }
@@ -1212,7 +1226,7 @@
     };
   }
 
-  const API = { SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
