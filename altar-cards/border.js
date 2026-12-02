@@ -43,10 +43,11 @@
   };
   // A Strands band: n twisted strands. Only strands bands carry this.
   const STRAND_LOOKS = ['smooth', 'rope'], STRAND = { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' };
-  const cleanStrand = raw => {
+  const rangeStrand = raw => {
     const o = obj(raw) || {};
     return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0.1, 1, STRAND.wave), cross: num(o.cross, 1, 8, STRAND.cross), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 2, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
   };
+  const cleanStrand = raw => clampStrand(raw, 0), STRAND_MEMO = new Map();
   function cleanBand(raw) {
     const b = obj(raw);
     if (!b || !ELEMENTS.includes(b.el)) return band();
@@ -311,11 +312,84 @@
     });
     return out.map(({ i, j, ki, kj, x, y, phi, ma, pa }) => ({ i, j, ki, kj, x, y, phi, over: (ma + s[pa]) % 2 === 0 ? 'i' : 'j' }));
   }
+  // ---------- Limits, at w = 1 over three periods of P = 0.75·P0, the middle period judged against all three ----------
+  // side: two samples closer than kw, their tangents within 15° of parallel either way, and not within 3·kw of arc on
+  // one strand (strands running side by side, or a loop too small to stay open). tight: a radius of curvature, from three
+  // samples, under sw/2 (sw for rope). Each asked for with its flag; true when any is found.
+  const SIN15 = Math.sin(Math.PI / 12);
+  function strandFault(t, kr, side, tight) {
+    const sw = strandWidth(t.n, t.look), kw = sw + kr, P = 3.75 / t.cross, len = 3 * P, r = t.loop * P / (2 * Math.PI);
+    const { lines } = strandCurves({ ...t, cross: t.cross / 0.75 }, len, 1, kw); // P0 = P here, so three periods of P
+    const m = lines[0].length - 1, k0 = Math.ceil((P + r) * m / (len + 2 * r)), k1 = Math.floor((2 * P + r) * m / (len + 2 * r));
+    if (tight) {
+      const lim = 2 * (t.look === 'rope' ? sw : sw / 2); // R = |ab||bc||ca| / 2|ab x ac| < sw/2 or sw
+      for (const l of lines) for (let k = k0; k <= k1; k++) {
+        const [ax, ay] = l[k - 1], [bx, by] = l[k], [cx, cy] = l[k + 1];
+        if (Math.hypot(bx - ax, by - ay) * Math.hypot(cx - bx, cy - by) * Math.hypot(cx - ax, cy - ay) < lim * Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))) return true;
+      }
+    }
+    if (!side) return false;
+    // every sample with its strand, unit tangent and arc length, bucketed by x into cells kw wide
+    const pt = [];
+    let lo = Infinity;
+    lines.forEach((l, i) => {
+      let s = 0;
+      for (let k = 0; k <= m; k++) {
+        if (k) s += Math.hypot(l[k][0] - l[k - 1][0], l[k][1] - l[k - 1][1]);
+        const a = l[Math.max(0, k - 1)], b = l[Math.min(m, k + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        pt.push({ i, k, x: l[k][0], y: l[k][1], tx: (b[0] - a[0]) / d, ty: (b[1] - a[1]) / d, s });
+        lo = Math.min(lo, l[k][0]);
+      }
+    });
+    const cells = [], cell = p => Math.floor((p.x - lo) / kw);
+    for (const p of pt) (cells[cell(p)] ||= []).push(p);
+    for (const p of pt) {
+      if (p.k < k0 || p.k > k1) continue;
+      const c = cell(p);
+      for (let d = -1; d <= 1; d++) for (const q of cells[c + d] || []) {
+        if (q.i === p.i && Math.abs(q.s - p.s) < 3 * kw) continue;
+        if ((q.x - p.x) ** 2 + (q.y - p.y) ** 2 < kw * kw && Math.abs(p.tx * q.ty - p.ty * q.tx) < SIN15) return true;
+      }
+    }
+    return false;
+  }
+  const strandCheck = (t, kr = 0) => !strandFault(t, kr, true, true);
+  // Settings stepped back until they pass, for n, then n - 1, down to 1: raise wave until no strands are side by side,
+  // lower cross until it isn't too tight (both with lobe and loop at 0), then lower lobe, then loop, until all passes.
+  // Memoized on the settings cleaned to their ranges and rounded to two places.
+  const r2 = v => Math.round(v * 100) / 100;
+  function clampStrand(raw, kr = 0) {
+    const o = rangeStrand(raw);
+    for (const k of ['wave', 'cross', 'lobe', 'loop']) o[k] = r2(o[k]);
+    const key = JSON.stringify([o.n, o.wave, o.cross, o.lobe, o.loop, o.look, kr]);
+    if (!STRAND_MEMO.has(key)) STRAND_MEMO.set(key, limitStrand(o, kr));
+    return { ...STRAND_MEMO.get(key) };
+  }
+  function limitStrand(o, kr) {
+    if (strandCheck(o, kr)) return o;
+    for (let n = o.n; n >= 1; n--) {
+      const t = { ...o, n, lobe: 0, loop: 0 };
+      // step field k by d toward end until the asked-for faults are gone; false if end is reached first
+      const fix = (k, d, end, side, tight) => {
+        while (strandFault(t, kr, side, tight)) { if (t[k] === end) return false; t[k] = r2(d > 0 ? Math.min(end, t[k] + d) : Math.max(end, t[k] + d)); }
+        return true;
+      };
+      if (!fix('wave', 0.05, 1, true, false)) t.wave = o.wave; // too many crossings to clear by height: fewer may
+      if (!fix('cross', -0.25, 1, false, true)) continue;
+      t.lobe = o.lobe;
+      if (!fix('lobe', -0.05, 0, true, true)) continue;
+      t.loop = o.loop;
+      fix('loop', -0.05, 0, true, true); // passes by loop 0 at the latest: that's what the lobe step passed
+      return t;
+    }
+    return { ...o, n: 1, wave: 0.5, cross: 2, lobe: 0, loop: 0 };
+  }
   // One run's strands along polyline pts: each strand's clipped pieces (pts, cum arc lengths, grid of written points,
   // events: arc lengths of its crossing events) and, for each crossing, the top strand's redraw: piece pc, strand i,
   // outline stretch [a, b] and colour stretch [a2, b2] in arc length. Null when the run is too short.
   function strandLayout(pts, w, fx, u, t = STRAND) {
     const F = pathFrame(pts), kw0 = 0.005 * u * fx.keyline;
+    t = clampStrand(t, Math.round(kw0 / w * 20) / 20); // the limits for this band's outline, so a slider past one draws it
     const c = strandCurves(t, F.len, w, w * strandWidth(t.n, t.look) + kw0);
     if (!c) return null;
     const { lines, P, sw } = c, kw = sw + kw0;
@@ -1040,7 +1114,7 @@
     };
   }
 
-  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandCheck, clampStrand, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

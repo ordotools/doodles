@@ -527,7 +527,7 @@ assert.ok(B.PATH_ELEMENTS.includes('strands'));
 assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' });
 const sjk = stb({ strand: { n: 9.5, wave: 'x', cross: -2, lobe: 'x', loop: -1, look: 'chain' }, curve: 'swag' });
 assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 1, lobe: 0, loop: 0, look: 'smooth' }); // already within the limits, so Task 3's clamp leaves it
-assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.1, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' });
+assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, B.clampStrand({ n: 4, wave: 0.1, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' })); // ranges, then the limits
 assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sjk))), sjk);
 assert.deepStrictEqual(stb({ strand: 'junk' }).bands[0].strand, B.STRAND);
@@ -566,4 +566,30 @@ const sb2 = stb();
 for (const shape of ['square', 'pointed']) assert.ok(B.borderSVG(sb2, pal, shape, 700, 900, 300).svg.length > B.borderSVG(stb({ el: 'plain' }), pal, shape, 700, 900, 300).svg.length, 'strands draw ' + shape);
 B.borderSVG(B.cleanSpec({ ...sb2, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop', pos: 0.9 }] }), pal, 'square', 700, 900, 300); // draws without throwing
 assert.ok(B.busyness(B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'strands', w: 0.03 })) })).some(t => /detailed/.test(t)));
+// limits: no strands side by side, loops stay open, rope never bends tighter than it is thick
+assert.deepStrictEqual(B.clampStrand(TW), TW, 'the twist is fine as it is');
+assert.ok(B.clampStrand({ ...TW, wave: 0.8, cross: 3, lobe: 0.5 }).lobe < 0.5, 'the spike\'s ogee twist runs side by side');
+assert.ok(B.clampStrand({ ...LO, loop: 1.05 }).loop < 1, 'a loop too small to stay open is dropped');
+assert.ok(!B.strandCheck({ ...TW, wave: 0.1 }) && B.clampStrand({ ...TW, wave: 0.1 }).wave > 0.1, 'flat strands would lie side by side');
+assert.ok(B.clampStrand({ ...TW, look: 'rope', cross: 8 }).cross < 8, 'rope can\'t bend that tight');
+assert.strictEqual(B.strandCrossings(B.strandCurves(TW, 900, 40).lines, 0, 900).length, 26, 'two crossings per period, none doubled or dropped');
+const rr = A.rng(7);
+for (let k = 0; k < 25; k++) {
+  const kr = [0, 0, 0.15, 0.45][k % 4];
+  const t = B.clampStrand({ n: 1 + Math.floor(rr() * 4), wave: +(0.1 + 0.9 * rr()).toFixed(2), cross: 1 + Math.round(rr() * 28) / 4, lobe: +rr().toFixed(2), loop: +(2 * rr()).toFixed(2), look: rr() < 0.5 ? 'smooth' : 'rope' }, kr);
+  assert.ok(B.strandCheck(t, kr), 'clamped settings pass ' + JSON.stringify(t));
+  assert.deepStrictEqual(B.clampStrand(t, kr), t, 'clamping is idempotent');
+  if (!kr) alt(t);
+}
+// cleaning applies the limits; drawing applies them too, so a slider dragged past a limit draws the limit
+const og = { ...TW, wave: 0.8, cross: 3, lobe: 1 };
+assert.deepStrictEqual(stb({ strand: og }).bands[0].strand, B.clampStrand(og));
+const Qc = B.painter({ fx: ds.fx, u: 300, ink: '#2a2521', idp: 't' }), cc = { fg: '#3d7a56', fg2: '#dc7444', paper: '#ffffff', gold: '#c4963e', ink: '#2a2521' };
+assert.strictEqual(B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', og), B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', B.clampStrand(og, Math.round(0.005 * 300 / 20 * 20) / 20)));
+// the narrowest band with full outlines: inside the band, and within the limits for its outline
+{
+  const s0 = B.cleanSpec({ ...ds, fx: { ...ds.fx, keyline: 1 }, bands: [{ ...ds.bands[0], el: 'strands', w: 0.012, strand: FS }] });
+  B.borderSVG(s0, pal, 'round', 700, 900, 300); // draws without throwing
+  assert.ok(B.strandCheck(B.clampStrand(FS, 0.4), 0.4), 'narrowest band with outlines stays within the limits');
+}
 console.log('ok');
