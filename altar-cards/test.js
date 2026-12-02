@@ -648,7 +648,9 @@ assert.strictEqual(B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', o
 const sB = o => ({ el: 'strands', w: B.SCALE.bands[4], strand: TW, space: 1.5, ...o });
 assert.deepStrictEqual(B.strandLadder(sB()).map(e => e.space), [1.5, 2, 3, 4, 6, 8]);
 assert.strictEqual(B.strandLadder(sB())[0].cross, 3.33);
-assert.deepStrictEqual(B.clampStrand(TW, 0, null), B.clampStrand(TW), 'no ladder: as before');
+// no ladder: crosses still clamp to 1-8 first, as before (unclamped, 0.5 would draw at 0.5)
+for (const [c, d] of [[0.5, 1], [20, 8]]) assert.deepStrictEqual(B.clampStrand({ ...TW, cross: c }), B.clampStrand({ ...TW, cross: d }), 'no ladder: crosses still clamp to 1-8');
+assert.deepStrictEqual(B.strandReach({ ...TW, cross: 0.5 }, 'loop'), B.strandReach({ ...TW, cross: 1 }, 'loop'), 'no ladder: reach starts from 1 at most');
 for (const p of B.STRAND_BANDS) for (const w of [B.SCALE.bands[1], B.SCALE.bands[4], B.SCALE.bands[6]]) for (const space of B.SPACES) {
   const b = sB({ w, strand: p.strand, space }), f = B.strandFit(b, 0.1), L = B.strandLadder(b), tag = `${p.id} w ${w} space ${space}`;
   assert.ok(L.some(e => e.space === f.space && e.cross === f.t.cross), 'drawn on a step of the ladder: ' + tag);
