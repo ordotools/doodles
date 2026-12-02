@@ -163,6 +163,8 @@ const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: [...['rope', 'plait', '
   { ...ds.bands[0], el: 'shapes', w: 0.012, shape: { kind: 'star8', size: 1, level: 3, turn: 'upright' }, shape2: { kind: 'fleur', size: 1, level: 3, turn: 'alt' }, links: 'diagonal', density: 1 },
   { ...ds.bands[0], el: 'strands', w: 0.05, strand: { n: 4, wave: 0.85, cross: 8, lobe: 0.2, loop: 0.6, look: 'smooth' } },
   { ...ds.bands[0], el: 'strands', w: 0.05, strand: { n: 2, wave: 0.6, cross: 3, lobe: 0, loop: 0, look: 'rope' } }] });
+// warm first: the designer redraws while a slider moves, so the budget is for a redraw, not the first draw after load
+B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5);
 const t0 = Date.now(); B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5); assert.ok(Date.now() - t0 < 150, 'borderSVG under 150 ms');
 const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg.match(/stroke="#2a2521"/g) || []).length; // capitals are painted too
 assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
@@ -579,11 +581,12 @@ alt(FS, 37, 811); alt(LO, 37, 811);
 const sb2 = stb();
 for (const shape of ['square', 'pointed']) assert.ok(B.borderSVG(sb2, pal, shape, 700, 900, 300).svg.length > B.borderSVG(stb({ el: 'plain' }), pal, shape, 700, 900, 300).svg.length, 'strands draw ' + shape);
 B.borderSVG(B.cleanSpec({ ...sb2, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop', pos: 0.9 }] }), pal, 'square', 700, 900, 300); // draws without throwing
-const collars = pos => { // gold collar discs at the band's cut ends, one per drawn run end beside a stop piece
-  const sp = B.cleanSpec({ ...sb2, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop', pos }] });
+const collars = (pos, loop) => { // gold collar discs at the band's cut ends, one per drawn run end beside a stop piece
+  const sp = B.cleanSpec({ ...sb2, bands: sb2.bands.map(b => ({ ...b, loop })), pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop', pos }] });
   return B.borderSVG(sp, pal, 'square', 700, 900, 300).svg.split(`r="${+(0.25 * sp.bands[0].w * 300).toFixed(2)}" fill="${pal.gold}"`).length - 1;
 };
-assert.ok(collars(0) === 4 && collars(1) === 2 && collars(-1) === 2, 'a run too short to draw strands gets no collar or curls');
+assert.ok(collars(0, 0) === 4 && collars(1, 0) === 2 && collars(-1, 0) === 2, 'a run too short to draw strands gets no collar or curls');
+assert.ok(collars(0, 1) === 4 && collars(1, 1) === 4 && collars(-1, 1) === 4, 'with corner loops the run near a corner carries on round it');
 assert.ok(B.busyness(B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'strands', w: 0.03 })) })).some(t => /detailed/.test(t)));
 // limits: no strands side by side, loops stay open, rope never bends tighter than it is thick
 assert.deepStrictEqual(B.clampStrand(TW), TW, 'the twist is fine as it is');
@@ -962,7 +965,7 @@ for (const level of [1, 2]) {
   const kindsSeen = new Set();
   for (const el of B.PATH_ELEMENTS) for (const curve of el === 'strands' ? ['straight', 'wave'] : ['straight', 'wave', 'swag'])
     for (const shape of ['square', 'round', 'pointed', 'segmental']) for (const loop of [1, 2]) {
-      const { r, w } = ring(el, curve, shape, loop), p = r.pts, tag = `${el} ${curve} ${shape} ${loop}`;
+      const { r, w, b } = ring(el, curve, shape, loop), p = r.pts, tag = `${el} ${curve} ${shape} ${loop}`;
       assert.ok(p.every((q, k) => !k || Math.hypot(q[0] - p[k - 1][0], q[1] - p[k - 1][1]) <= 2.01), `${tag}: no gaps`);
       assert.ok(Math.hypot(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]) < 1e-6, `${tag}: closed`);
       if (curve !== 'swag') for (let k = 2; k < p.length; k++) { // swag has cusps by design, and a pointed arch its apex
@@ -977,14 +980,16 @@ for (const level of [1, 2]) {
         const pace = (r.ph.at(c.s2) - r.ph.at(c.s1)) / ((c.s2 - c.s1) / r.ph.t);
         assert.ok(pace > 0.75 && pace < 1.35, `${tag}: pace at the ${c.kind} ${pace}`);
       }
-      assert.ok(p.every(([x, y]) => x >= w / 2 - 1e-6 && y >= w / 2 - 1e-6 && x <= W - w / 2 + 1e-6 && y <= H - w / 2 + 1e-6), `${tag}: inside the mat`);
+      const rr = B.riderReach(b, w, B.pathChoices(b, B.borderUnits(B.cleanSpec({ bands: [b] }), shape, W, H, u)[0].p, w, u, B.defaultSpec().fx));
+      assert.ok(p.every(([x, y]) => x >= rr - 1e-6 && y >= rr - 1e-6 && x <= W - rr + 1e-6 && y <= H - rr + 1e-6), `${tag}: inside the mat`);
       assert.strictEqual(r.corners.filter(c => c.kind === 'join').length, shape === 'round' || shape === 'pointed' ? 2 : 0, `${tag}: arches join at the springing`);
     }
   assert.ok(kindsSeen.has('loop'), 'some corners loop');
   // outermost band with only the margin outside: falls back, never breaks
   const tight = ring('rope', 'straight', 'square', 2, [{ el: 'rope', w: 0.068, loop: 2 }]);
   assert.ok(tight.r.corners.every(c => c.kind !== 'knot'), 'no room for a knot on the outermost band');
-  assert.ok(tight.r.pts.every(([x, y]) => x >= tight.w / 2 - 1e-6 && y >= tight.w / 2 - 1e-6));
+  const tr = B.riderReach(tight.b, tight.w, {});
+  assert.ok(tight.r.pts.every(([x, y]) => x >= tr - 1e-6 && y >= tr - 1e-6));
   // chainPhase
   const P = B.chainPhase([{ len: 100, ph: B.wholePhase(100, 25) }, { len: 50, ph: B.wholePhase(50, 25) }]);
   assert.ok(Math.abs(P.at(150) - P.at(0) - 6) < 1e-9 && Math.abs(P.inv(P.at(120)) - 120) < 1e-6 && Math.abs(P.from(100).at(0) - P.at(100)) < 1e-9);
@@ -995,8 +1000,43 @@ for (let s = 0; s < 200; s++) for (const shape of ['square', 'round']) {
   let d = B.SCALE.margin * u;
   for (const b of sp.bands) {
     const w = b.w * u;
-    if (B.PATH_ELEMENTS.includes(b.el)) assert.ok(B.ringPath(b, shape, W, H, d + w / 2, w, units, B.pathChoices(b, units[0].p, w, u, sp.fx)).pts.every(([x, y]) => x >= w / 2 - 1e-6 && y >= w / 2 - 1e-6 && x <= W - w / 2 + 1e-6 && y <= H - w / 2 + 1e-6), `seed ${s} ${shape}`);
+    if (B.PATH_ELEMENTS.includes(b.el)) { const ch = B.pathChoices(b, units[0].p, w, u, sp.fx), rr = B.riderReach(b, w, ch); assert.ok(B.ringPath(b, shape, W, H, d + w / 2, w, units, ch).pts.every(([x, y]) => x >= rr - 1e-6 && y >= rr - 1e-6 && x <= W - rr + 1e-6 && y <= H - rr + 1e-6), `seed ${s} ${shape}`); }
     d += w;
   }
+}
+
+// corner loops: drawing
+{
+  const pal = A.PALETTES.chromolith, W = 700, H = 900, u = 300, mk = (loop, extra = {}) => B.cleanSpec({ corner: 'none', bands: [{ el: 'dots', w: 0.048 }, { el: 'strands', w: 0.068, loop }, { el: 'beads', w: 0.024 }], ...extra });
+  const svg = sp => B.borderSVG(sp, pal, 'square', W, H, u).svg;
+  // corners that really loop (a band without room bends instead, with no crossing to redraw)
+  const loops = sp => { const units = B.borderUnits(sp, 'square', W, H, u); let d = B.SCALE.margin * u, n = 0;
+    for (const b of sp.bands) { const w = b.w * u; if (B.PATH_ELEMENTS.includes(b.el) && b.loop) n += B.ringPath(b, 'square', W, H, d + w / 2, w, units, B.pathChoices(b, units[0].p, w, u, sp.fx)).corners.filter(c => c.kind === 'loop' || c.kind === 'knot').length; d += w; }
+    return n; };
+  const clips = s => (s.match(/<clipPath/g) || []).length;
+  const on = svg(mk(1)), off = svg(mk(0));
+  assert.notStrictEqual(on, off, 'looping draws differently');
+  assert.ok(loops(mk(1)) === 4 && clips(on) === 4, 'one crossing redraw per corner');
+  const ring = B.ringPath(mk(1).bands[1], 'square', W, H, B.SCALE.margin * u + (0.048 + 0.034) * u, 0.068 * u, B.borderUnits(mk(1), 'square', W, H, u), B.pathChoices(mk(1).bands[1], B.borderUnits(mk(1), 'square', W, H, u)[0].p, 0.068 * u, u, mk(1).fx));
+  const bl = ring.corners[3].at;
+  assert.ok(Math.hypot(ring.pts[0][0] - bl[0], ring.pts[0][1] - bl[1]) < 1e-6, 'the seam sits at the bottom-left crossing');
+  const sw = B.cleanSpec({ corner: 'none', bands: [{ el: 'dots', w: 0.034 }, { el: 'rope', w: 0.068, curve: 'swag', amp: 0.2, loop: 1 }] }), sw0 = { ...sw, bands: sw.bands.map(b => (b.el === 'rope' ? { ...b, loop: 0 } : b)) };
+  const studs = s => { // studs: a translate with no rotate; paint's keyline copies sit within a pixel, so count places
+    const at = [...s.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">/g)].map(m => [+m[1], +m[2]]), out = [];
+    for (const p of at) if (!out.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.5)) out.push(p);
+    return out.length; };
+  assert.strictEqual(studs(svg(sw0)) - studs(svg(sw)), 8, 'swag drops the two cusp studs at each corner');
+  // the loop lies over the rules: the first crossing redraw comes after the innermost rule ring
+  const inner = A.pathD(A.outlinePts('square', W, H, B.SCALE.margin * u + (0.048 + 0.068 + 0.024) * u));
+  assert.ok(on.indexOf('<clipPath') > on.lastIndexOf(inner), 'loops above the rules');
+  // a stop-and-curl piece near a corner still cuts the ring and keeps its collar
+  const cut = svg(mk(1, { pieces: [{ kind: 'boss', at: 'sides', pos: 0.9, size: 1, cut: 'stop' }] })), cut0 = svg(mk(0, { pieces: [{ kind: 'boss', at: 'sides', pos: 0.9, size: 1, cut: 'stop' }] }));
+  assert.ok(cut !== on && cut !== cut0, 'a cut ring draws');
+  const collars = s => (s.match(/<g transform="translate\([^)]*\)"><circle/g) || []).length;
+  assert.strictEqual(collars(cut), collars(cut0), 'cut ends keep their collars');
+  // two path bands both loop, each over the bands outside it
+  const two = B.cleanSpec({ corner: 'block', bands: [{ el: 'dots', w: 0.024 }, { el: 'rope', w: 0.048, loop: 1 }, { el: 'plait', w: 0.068, loop: 1 }] });
+  assert.strictEqual(clips(svg(two)), loops(two));
+  assert.ok(loops(two) >= 4, 'the inner band loops');
 }
 console.log('ok');

@@ -831,9 +831,17 @@
     const arcLen = cum[N], j = mid / len * N, i0 = Math.min(N - 1, Math.floor(j)), arcMid = cum[i0] + (cum[i0 + 1] - cum[i0]) * (j - i0);
     return { len, pp, all, N, cum, arcLen, rp: pathPhase(arcLen, arcMid, g.rs * U * arcLen / len, off) };
   }
+  // The band's element drawn along pts with phase ph.
+  const riderOf = (b, w, colors, Q, g) => {
+    const { fx, u, idp } = Q.cx, Wr = w * b.size;
+    return (pts, ph) => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size, ph) : b.el === 'strands' ? strandsSVG(pts, w, colors, fx, u, idp, g.t, ph) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp, ph) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed, null, g.pitch, ph);
+  };
+  // Where a cut ends: a collar and two curls, the band at p heading dir (towards the gap).
+  const cutEnd = (p, dir, w, collarR, colors, Q) => tendrilSVG(voluteGeom(p, dir, 1, w), 0.13 * w, 0.035 * w, colors, Q) + tendrilSVG(voluteGeom(p, dir, -1, w), 0.13 * w, 0.035 * w, colors, Q) +
+    `<g transform="translate(${f(p[0])} ${f(p[1])})">${pieceSVG('boss', collarR, colors, Q.cx.fx, Q.cx.idp, Q.cx.u)}</g>`;
   function pathOne(b, side, w, colors, Q, cuts, g) {
     const { fx, u, idp } = Q.cx, Wr = w * b.size, { len, pp, all, N, cum, rp } = sidePath(b, side, w, g);
-    const draw = (pts, ph) => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size, ph) : b.el === 'strands' ? strandsSVG(pts, w, colors, fx, u, idp, g.t, ph) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp, ph) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed, null, g.pitch, ph);
+    const draw = riderOf(b, w, colors, Q, g);
     const studs = () => b.el === 'rope' && b.curve === 'swag' ? cusps(side, pp, b.amp * w) : [];
     if (!cuts.length) return draw(all, rp) + studs().map(([x, y]) => `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`).join('');
     const runs = runsOf(len, cuts), inCut = s => cuts.some(([c0, c1]) => s > c0 && s < c1);
@@ -864,24 +872,34 @@
   // Phases laid end to end ([{ len, ph }]), each part's values carried on from where the last part ended. Same shape as
   // phaseOf's result; past either end it runs straight on with the end slopes.
   function chainPhase(parts) {
-    const S = [0], V = [0];
-    for (const p of parts) { S.push(S.at(-1) + p.len); V.push(V.at(-1) + p.ph.at(p.len) - p.ph.at(0)); }
-    const n = parts.length, find = (arr, x) => { let i = 0; while (i < n - 1 && x > arr[i + 1]) i++; return i; };
-    const at0 = s => { const i = find(S, s), p = parts[i], l = Math.min(p.len, Math.max(0, s - S[i])); return V[i] + p.ph.at(l) - p.ph.at(0); };
+    const A0 = parts.map(p => p.ph.at(0)), S = [0], V = [A0[0]]; // each part's own value at its start, worked out once; the chain starts at the first's, so riders that read the phase itself (the plait) stay on the grid
+    parts.forEach((p, i) => { S.push(S[i] + p.len); V.push(V[i] + p.ph.at(p.len) - A0[i]); });
+    const n = parts.length, find = (arr, x) => { let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (x > arr[m]) lo = m; else hi = m - 1; } return lo; };
+    const at0 = s => { const i = find(S, s), p = parts[i], l = Math.min(p.len, Math.max(0, s - S[i])); return V[i] + p.ph.at(l) - A0[i]; };
     const d0 = s => { const i = find(S, s), p = parts[i]; return p.ph.d(Math.min(p.len, Math.max(0, s - S[i]))); };
-    const inv0 = v => { const i = find(V, v), p = parts[i]; return S[i] + Math.min(p.len, Math.max(0, p.ph.inv(v - V[i] + p.ph.at(0)))); };
+    const inv0 = v => { const i = find(V, v), p = parts[i]; return S[i] + Math.min(p.len, Math.max(0, p.ph.inv(v - V[i] + A0[i]))); };
     return phaseOf(S[n], parts[0].ph.t, at0, d0, inv0);
   }
-  // How far a band's pattern reaches either side of its centreline: a loop tighter than this would fold it.
+  // How far a band's pattern reaches either side of its centreline (the vine's curls and leaves reach 0.48w).
   function riderReach(b, w, choices) {
     if (b.el === 'rope') return 0.5 * b.size * w;
     if (b.el === 'plait') return (0.32 * b.size + 0.085) * w;
     if (b.el === 'strands') { const t = choices.t || STRAND, sw = w * strandWidth(t.n, t.look); return t.wave * (w / 2 - sw / 2) + sw / 2; }
-    return 0.3 * w; // the vine's stem
+    return 0.48 * w;
   }
+  // The tightest curve a band's pattern takes without folding: the rope's twisted pieces fan out under their own
+  // thickness, and an inner strand crushes under 1.4 times the reach.
+  const riderFold = (b, w, choices) => (b.el === 'rope' ? 2 : 1.4) * riderReach(b, w, choices);
   const unitDir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
   const linePts = (a, b) => evenPts([a, b]);
-  const linear = (len, m) => phaseOf(len, len / m, s => m * s / len, () => m / len, v => v * len / m);
+  // A phase over [0, len] rising by inc, its pace dA at the start and dB at the end (a cubic Hermite), so nothing that
+  // reads the pace (a strand's loops) jumps where a corner's stretch meets its sides.
+  function easedPhase(len, inc, dA, dB, t) {
+    const at = s => { const x = s / len, x2 = x * x, x3 = x2 * x; return (x3 - 2 * x2 + x) * len * dA + (-2 * x3 + 3 * x2) * inc + (x3 - x2) * len * dB; };
+    const d = s => { const x = s / len; return (3 * x * x - 4 * x + 1) * dA + (-6 * x * x + 6 * x) * inc / len + (3 * x * x - 2 * x) * dB; };
+    const inv = v => { let lo = 0, hi = len; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (at(m) < v) lo = m; else hi = m; } return (lo + hi) / 2; };
+    return phaseOf(len, t, at, d, inv);
+  }
   // A path band's centreline round the whole ring, sides joined at the corners, with one rider phase over it all.
   // Order: left (up), top-left corner, top, top-right, right (down), bottom-right, bottom (leftwards), bottom-left; the
   // ring starts and ends at the bottom-left corner. Corners: 'loop' or 'knot' (cornerLoop at the corner, shrunk to fit
@@ -889,7 +907,7 @@
   // with no loop) and 'join' (an arch's springing, where the sides already meet smoothly).
   function ringPath(b, shape, W, H, c, w, units, choices) {
     const segs = sides(shape, W, H, c), SP = segs.map((seg, k) => sidePath(b, seg, w, { ...sideGrid(seg, k, shape, units), ...choices }));
-    const hr = riderReach(b, w, choices), lim = w / 2, swag = b.curve === 'swag';
+    const hr = riderFold(b, w, choices), lim = riderReach(b, w, choices), swag = b.curve === 'swag';
     const inside = pts => pts.every(([x, y]) => x >= lim && y >= lim && x <= W - lim && y <= H - lim);
     const endDir = (k, end) => { const q = swag ? segs[k] : SP[k].all, n = q.length - 1; return end ? unitDir(q[n - 1], q[n]) : unitDir(q[0], q[1]); };
     const kindOf = k => (shape !== 'square' && k < 2 ? (shape === 'segmental' ? 'bend' : 'join') : b.loop === 2 ? 'knot' : 'loop');
@@ -902,11 +920,19 @@
       const at = [P1[0] + dIn[0] * Math.max(0, tt), P1[1] + dIn[1] * Math.max(0, tt)];
       let loop = null;
       for (let level = kind === 'knot' ? 2 : 1; kind !== 'bend' && kind !== 'join' && level >= 1; level--) {
-        const fits = R => { const p = cornerLoop(at, dIn, dOut, R, level); return curveRadius(p) >= hr && inside(p) ? p : null; };
-        let R = (1 + Math.SQRT2) * (level === 2 ? 1.6 : 0.8) * w;
-        for (; !loop && curveRadius(cornerLoop(at, dIn, dOut, R, level)) >= hr; R *= 0.94) loop = fits(R);
-        if (!loop) continue;
-        R /= 0.94;
+        // a loop's shape scales with R, so its tightest curve does too: the smallest R that won't fold the pattern is
+        // direct, and the largest that fits inside is found by halving
+        const R0 = (1 + Math.SQRT2) * (level === 2 ? 1.6 : 0.8) * w, p0 = cornerLoop(at, dIn, dOut, R0, level), Rmin = hr * R0 / curveRadius(p0);
+        if (Rmin > R0) continue;
+        const fits = R => { if (R < Rmin * (1 - 1e-9)) return null; const p = cornerLoop(at, dIn, dOut, R, level); return inside(p) ? p : null; };
+        let R = R0;
+        loop = inside(p0) ? p0 : null;
+        if (!loop) {
+          let lo = Rmin, hi = R0, best = fits(Rmin);
+          if (!best) continue;
+          for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2, p = fits(m); if (p) { lo = m; best = p; } else hi = m; }
+          loop = best; R = lo;
+        }
         // resize so the loop holds a whole number of rider repeats: its length scales with R
         const t = SP[k].rp.t, ll = walker(loop).len, opts = [Math.floor(ll / t), Math.ceil(ll / t)].filter(m => m >= 1).map(m => R * m * t / ll);
         for (const R2 of opts.sort((x, y) => Math.abs(x - R) - Math.abs(y - R))) { const p = fits(R2); if (p) { loop = p; break; } }
@@ -915,7 +941,7 @@
       }
       if (!loop && kind !== 'join') kind = 'bend';
       // the corner takes the last stretch of this side and the first of the next, so any change of pace spreads over them
-      if (kind !== 'join') { trim[k][1] = kind === 'bend' ? T : Math.min(SP[k].rp.t, SP[k].arcLen / 4); trim[n][0] = kind === 'bend' ? T : Math.min(SP[n].rp.t, SP[n].arcLen / 4); }
+      if (kind !== 'join') { trim[k][1] = Math.max(kind === 'bend' ? T : 0, Math.min(SP[k].rp.t, SP[k].arcLen / 4)); trim[n][0] = Math.max(kind === 'bend' ? T : 0, Math.min(SP[n].rp.t, SP[n].arcLen / 4)); }
       return { k, n, kind, at, P1, P2, dIn, dOut, loop };
     });
     const parts = [], pts = [], sidesOut = [], out = [];
@@ -931,25 +957,117 @@
       const nx = SP[C.n], b0 = trim[C.n][0], tail = evenPts(subPath(sp.all, z, sp.arcLen)), head = evenPts(subPath(nx.all, 0, b0));
       // the phase the trimmed ends held, plus whole repeats for what the corner adds
       let inc = sp.rp.at(sp.arcLen) - sp.rp.at(z) + nx.rp.at(b0) - nx.rp.at(0), mid;
-      if (C.kind === 'bend') { // a cubic from the trimmed end to the trimmed start
-        const A0 = tail[0], B0 = head.at(-1), d1 = unitDir(q.at(-2), A0), d2 = unitDir(B0, walker(nx.all).at(b0 + 1).slice(0, 2)), L = 0.55 * Math.hypot(B0[0] - A0[0], B0[1] - A0[1]);
+      if (C.kind === 'bend') { // the side runs on to T from the corner, then a quarter-circle-like cubic to T along the next
+        const ta = Math.max(z, sp.arcLen - T), tb = Math.min(b0, T), run0 = evenPts(subPath(sp.all, z, ta)), run1 = evenPts(subPath(nx.all, tb, b0));
+        const A0 = run0.at(-1), B0 = run1[0], d1 = unitDir(walker(sp.all).at(Math.max(0, ta - 1)).slice(0, 2), A0), d2 = unitDir(B0, walker(nx.all).at(tb + 1).slice(0, 2));
+        // control arms of a circular arc between the two tangents: radius from the chord and the turn, k = 4/3 tan(turn/4) R
+        const turn = Math.acos(Math.max(-1, Math.min(1, d1[0] * d2[0] + d1[1] * d2[1]))), chord = Math.hypot(B0[0] - A0[0], B0[1] - A0[1]);
+        const L = turn > 1e-3 ? 4 / 3 * Math.tan(turn / 4) * chord / (2 * Math.sin(turn / 2)) : chord / 3;
         const c1 = [A0[0] + d1[0] * L, A0[1] + d1[1] * L], c2 = [B0[0] - d2[0] * L, B0[1] - d2[1] * L], cb = [];
         for (let i = 0; i <= 60; i++) { const t = i / 60, v = 1 - t; cb.push([0, 1].map(j => v * v * v * A0[j] + 3 * v * v * t * c1[j] + 3 * v * t * t * c2[j] + t * t * t * B0[j])); }
-        mid = evenPts(cb);
+        mid = [...run0, ...evenPts(cb).slice(1), ...run1.slice(1)];
       } else { // on a swag a run from the cusp to the corner point and back out; the loop between
         const ll = walker(C.loop).len, t = sp.rp.t;
         const lead = Math.hypot(C.at[0] - C.P1[0], C.at[1] - C.P1[1]) > 1e-6 ? linePts(C.P1, C.at) : [C.at], back = Math.hypot(C.at[0] - C.P2[0], C.at[1] - C.P2[1]) > 1e-6 ? linePts(C.at, C.P2) : [C.at];
-        inc += Math.max(1, Math.round((walker(lead).len + ll + walker(back).len) / t));
         const pre = walker([...tail, ...lead.slice(1)]).len;
         mid = [...tail, ...lead.slice(1), ...C.loop.slice(1), ...back.slice(1), ...head.slice(1)];
         C.x1 = s + pre; C.x2 = s + pre + ll;
       }
       mid = mid.filter((p, i) => !i || Math.hypot(p[0] - mid[i - 1][0], p[1] - mid[i - 1][1]) > 1e-9);
-      const ml = walker(mid).len, s1 = s;
-      join(mid); parts.push({ len: ml, ph: linear(ml, inc) }); s += ml;
+      // whole extra repeats that bring the stretch's pace nearest its sides' (the trimmed ends' phase stays in, so the
+      // ring's total stays whole)
+      const ml = walker(mid).len, s1 = s, tt = sp.rp.t, extra = Math.round(ml / tt - inc);
+      inc += Math.max(extra, Math.ceil(0.5 * ml / tt - inc));
+      join(mid); parts.push({ len: ml, ph: easedPhase(ml, inc, sp.rp.d(z), nx.rp.d(b0), sp.rp.t) }); s += ml;
       out.push({ at: C.at, s1, s2: s, x1: C.x1 ?? s1, x2: C.x2 ?? s, kind: C.kind });
     }
-    return { pts, ph: chainPhase(parts), len: s, sides: sidesOut, corners: out };
+    const ring = { pts, ph: chainPhase(parts), parts, len: s, sides: sidesOut, corners: out };
+    return out[3].kind === 'loop' || out[3].kind === 'knot' ? turnRing(ring, out[3].x2) : ring;
+  }
+  // The same ring started at arc length s0 (a point on it), so its seam moves there; arc lengths shift to match, and a
+  // corner that the new start cuts runs on past the end (s2 > len).
+  function turnRing(r, s0) {
+    const cum = [0];
+    for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
+    let i0 = 0;
+    for (let i = 1; i < cum.length; i++) if (Math.abs(cum[i] - s0) < Math.abs(cum[i0] - s0)) i0 = i;
+    const S = cum[i0], L = r.len, sh = x => { const v = x - S; return v < -1e-6 ? v + L : v; };
+    const pts = [...r.pts.slice(i0), ...r.pts.slice(1, i0 + 1)];
+    // the parts list turned round at S, the part S falls in split in two, so the phase stays one flat chain
+    let j = 0, a = S;
+    while (j < r.parts.length - 1 && a > r.parts[j].len) a -= r.parts[j++].len;
+    const pj = r.parts[j], parts = [{ len: pj.len - a, ph: pj.ph.from(a) }, ...r.parts.slice(j + 1), ...r.parts.slice(0, j), { len: a, ph: pj.ph }].filter(q => q.len > 1e-9);
+    const ph = chainPhase(parts);
+    const corners = r.corners.map(c => { const s1 = sh(c.s1), x1 = sh(c.x1); let x2 = sh(c.x2), s2 = sh(c.s2); if (x2 < x1) x2 += L; if (s2 < x2) s2 += L; return { ...c, s1, x1, x2: x2 < 1e-6 ? L : x2, s2: s2 < x1 ? s2 + L : s2 }; });
+    return { pts, ph, parts, len: L, sides: r.sides.map(sd => ({ ...sd, s0: sh(sd.s0), s1: sh(sd.s0) + (sd.s1 - sd.s0) })), corners };
+  }
+  // A stretch of a ring from s0 to s1, which may run through the seam (s0 < 0 or s1 > len): { pts, ph }.
+  function ringSlice(r, s0, s1) {
+    if (!r.cum) { r.cum = [0]; for (let i = 1; i < r.pts.length; i++) r.cum.push(r.cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1])); }
+    const L = r.len, P = r.pts, cum = r.cum;
+    const idx = x => { let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (cum[m] <= x) lo = m; else hi = m - 1; } return Math.min(lo, cum.length - 2); };
+    const pt = x => { const i = idx(x), k = (x - cum[i]) / ((cum[i + 1] - cum[i]) || 1); return [P[i][0] + (P[i + 1][0] - P[i][0]) * k, P[i][1] + (P[i + 1][1] - P[i][1]) * k]; };
+    const sub = (a, z) => { const out = [pt(a)]; for (let i = idx(a) + 1; i < cum.length && cum[i] < z - 1e-9; i++) out.push(P[i].slice()); out.push(pt(z)); return out; };
+    const part = (a, z) => ({ pts: sub(a, z), len: z - a, ph: r.ph.from(a) });
+    const ps = s0 < 0 ? [part(L + s0, L), part(0, Math.min(s1, L))] : s1 > L ? [part(s0, L), part(0, s1 - L)] : [part(s0, s1)];
+    if (ps.length === 1) return { pts: ps[0].pts, ph: ps[0].ph };
+    return { pts: [...ps[0].pts, ...ps[1].pts.slice(1)], ph: chainPhase(ps.map(p => ({ len: p.len, ph: p.ph }))) };
+  }
+
+  // The index of the point of P nearest q, looked for within 40 points of a guess.
+  function nearestIndex(P, q, guess) {
+    const g = Math.round(guess);
+    let best = Math.max(0, Math.min(P.length - 1, g));
+    for (let i = Math.max(0, g - 40); i <= Math.min(P.length - 1, g + 40); i++) if (Math.hypot(P[i][0] - q[0], P[i][1] - q[1]) < Math.hypot(P[best][0] - q[0], P[best][1] - q[1])) best = i;
+    return best;
+  }
+  // A looping path band drawn as one ring. Each corner's crossing is drawn again on top, clipped to a disc, so the band
+  // coming out of the loop goes over; the seam sits at the bottom-left crossing, under that redraw. cuts: per side,
+  // [s0, s1] along the side, as for pathOne. k: the band's index, for unique clip ids.
+  function ringBand(b, shape, W, H, c, w, colors, Q, cuts, units, k) {
+    const { fx, u, idp } = Q.cx, g = pathChoices(b, units[0].p, w, u, fx), r = ringPath(b, shape, W, H, c, w, units, g), draw = riderOf(b, w, colors, Q, g);
+    const segs = sides(shape, W, H, c), L = r.len, Wr = w * b.size;
+    // side arc s -> ring arc, as pathOne maps s to the path's arc length
+    const toRing = (sd, s) => { const { sp } = sd, j = Math.max(0, Math.min(sp.N, s / sp.len * sp.N)), i = Math.min(sp.N - 1, Math.floor(j)), a = sp.cum[i] + (sp.cum[i + 1] - sp.cum[i]) * (j - i); return ((sd.s0 + a - sd.trim) % L + L) % L; };
+    // each cut's two ends on the ring, with the side's own path point and direction there, as pathOne places its collars
+    const endAt = (sp, s) => { const i = Math.max(0, Math.min(sp.N, Math.round(s / sp.len * sp.N))), q0 = sp.all[Math.max(0, i - 1)], q1 = sp.all[Math.min(sp.N, i + 1)], tl = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) || 1; return { p: sp.all[i], t: [(q1[0] - q0[0]) / tl, (q1[1] - q0[1]) / tl] }; };
+    const rc = cuts.flatMap((cs, k2) => cs.map(([c0, c1]) => {
+      const sd = r.sides[k2], lo = Math.min(c0, c1), hi = Math.max(c0, c1), a = toRing(sd, lo), z = toRing(sd, hi);
+      return { a, z: z < a ? z + L : z, e0: endAt(sd.sp, lo), e1: endAt(sd.sp, hi) };
+    }));
+    const inCut = x => rc.some(({ a, z }) => (x >= a && x <= z) || (x + L >= a && x + L <= z));
+    let o = '', ends = '';
+    if (!rc.length) o += draw(r.pts, r.ph);
+    else { // runs between the cuts, the one through the seam drawn whole
+      const sorted = [...rc].sort((p, q) => p.a - q.a);
+      const collarR = b.el === 'rope' ? Math.max(0.21 * w, 0.55 * Wr) : 0.25 * w;
+      for (let i = 0; i < sorted.length; i++) {
+        const c0 = sorted[i], c1 = sorted[(i + 1) % sorted.length], a = c0.z, z = i + 1 < sorted.length ? c1.a : c1.a + L;
+        if (z - a < 1e-6) continue;
+        const sl = ringSlice(r, a > L ? a - L : a, a > L ? z - L : z);
+        if (sl.pts.length < 2) continue;
+        const run = draw(sl.pts, sl.ph);
+        if (!run) continue;
+        o += run;
+        for (const [e, toward] of [[c0.e1, -1], [c1.e0, 1]]) ends += cutEnd(e.p, [e.t[0] * toward, e.t[1] * toward], w, collarR, colors, Q);
+      }
+    }
+    // a rope swag's studs, but none at a looping or bending corner, where the loop takes the cusps' place
+    if (b.el === 'rope' && b.curve === 'swag') r.sides.forEach((sd, k2) => {
+      const st = cusps(segs[k2], sd.sp.pp, b.amp * w), keep0 = r.corners[(k2 + 3) % 4].kind === 'join', keep1 = r.corners[k2].kind === 'join';
+      st.forEach(([x, y], i) => { if ((i === 0 && !keep0) || (i === st.length - 1 && !keep1) || inCut(nearestS(r.pts, [x, y]))) return; o += `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`; });
+    });
+    r.corners.forEach((cn, j) => {
+      if ((cn.kind !== 'loop' && cn.kind !== 'knot') || inCut(cn.x2)) return;
+      // the redrawn stretch runs on until the band has left the disc for good, so no cut end shows inside it
+      // walk the ring's points out from the crossing each way until a band width of them lies clear of the disc
+      const rd = 0.75 * w, out = rd + w / 2, P = r.pts, n = P.length - 1, i2 = nearestIndex(P, cn.at, cn.x2 / L * n);
+      const reach = dir => { let gone = 0, len = 0; for (let i = i2, m = 0; m < n && len < 8 * w && gone < w; m++) { const j = (i + dir + n) % n, a = P[i], q = P[j]; len += Math.hypot(q[0] - a[0], q[1] - a[1]); gone = Math.hypot(q[0] - cn.at[0], q[1] - cn.at[1]) > out ? gone + Math.hypot(q[0] - a[0], q[1] - a[1]) : 0; i = j; } return Math.max(0.5 * w, len); };
+      const e0 = reach(-1), e1 = reach(1);
+      const sl = ringSlice(r, cn.x2 - e0, cn.x2 + e1), id = `${idp}-L${k}-${j}`;
+      o += `<clipPath id="${id}"><circle cx="${f(cn.at[0])}" cy="${f(cn.at[1])}" r="${f(rd)}"/></clipPath><g clip-path="url(#${id})">${draw(sl.pts, sl.ph)}</g>`;
+    });
+    return o + ends;
   }
 
   // ---------- Placed pieces and corner pieces, centred at (0, 0) with radius r ----------
@@ -1383,7 +1501,7 @@
     // a library shape on the top two corners leaves blocks on the bottom two
     const caps = spec.corner === 'capitals' && shape !== 'square', topOnly = SHAPES[spec.corner] && spec.cornerOn === 'top';
     const blocks = topOnly ? [true, false, false, true] : spec.corner === 'block' || (spec.corner === 'capitals' && !caps);
-    let d = m0, s = '';
+    let d = m0, s = '', late = '';
     const rules = [];
     // pieces set to "stop and curl" cut every band they cover, along each band's own centreline
     const units = borderUnits(spec, shape, W, H, u, width), places = piecePlaces(spec, shape, W, H, u, width), cutters = places.filter(p => p.piece.cut === 'stop'), g = SCALE.steps[1] * u;
@@ -1400,12 +1518,15 @@
       const c = colorsOf(pal, b);
       if (b.el === 'rope' || (b.el === 'strands' && (b.strand || STRAND).look === 'rope')) use.rope = true;
       const path = PATH_ELEMENTS.includes(b.el), cuts = cutsFor(d, w, path);
-      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts, units) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts, units)}</g>`;
+      // a looping band (and its corner blocks) goes above the rules, so its loops lie over the bands outside it
+      if (path && b.loop > 0) late += `<g${S}>${ringBand(b, shape, W, H, d + w / 2, w, c, Q, cuts, units, spec.bands.indexOf(b))}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts, units)}</g>`;
+      else s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts, units) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts, units)}</g>`;
       rules.push(d);
       d += w;
     }
     rules.push(d);
     s += rules.map(r => `<path d="${ring(r)}" fill="none" stroke="${rc}" stroke-width="${f(rw)}"/>`).join('');
+    s += late;
     const B = d, bw = B - m0, C = pal.colors;
     if (caps) {
       const sy = topY(shape, W, (m0 + B) / 2, (m0 + B) / 2), h = bw * 1.3, y0 = sy - h * 0.5;
@@ -1482,7 +1603,7 @@
     };
   }
 
-  const API = { LOOPS, cornerLoop, curveRadius, chainPhase, ringPath, riderReach, hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { LOOPS, cornerLoop, curveRadius, chainPhase, ringPath, ringSlice, riderReach, hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
