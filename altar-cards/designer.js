@@ -173,7 +173,7 @@ $('#dCancel').addEventListener('click', () => closeDesigner(false));
 // ---------- the controls: bands, colours, effects, corners and pieces, bottom, notes ----------
 const dctl = $('#dcontrols'), dPreviews = new Map(), dOpenSecs = new Set(['Bands']);
 let dAddKind = 'boss', dAddAt = 'sides';
-const EL_NAMES = { plain: 'Plain', dots: 'Dots', beads: 'Beads', florets: 'Florets', rosette: 'Rosettes', meander: 'Key', chevron: 'Chevrons', twist: 'Twist', vine: 'Sprig', laurel: 'Laurel', checker: 'Checks', scallop: 'Scallops', rope: 'Rope', plait: 'Plait', scroll: 'Vine', shapes: 'Shapes' };
+const EL_NAMES = { plain: 'Plain', dots: 'Dots', beads: 'Beads', florets: 'Florets', rosette: 'Rosettes', meander: 'Key', chevron: 'Chevrons', twist: 'Twist', vine: 'Sprig', laurel: 'Laurel', checker: 'Checks', scallop: 'Scallops', rope: 'Rope', plait: 'Plait', scroll: 'Vine', shapes: 'Shapes', strands: 'Strands' };
 const SLOT_NAMES = { '-1': 'None', 0: 'Main colour', 1: 'Second colour', 2: 'Accent', 3: 'Dark', 4: 'Light', 5: 'Gold', 9: 'Paper' };
 const PLACE_NAMES = { sides: 'Sides', top: 'Top', bottom: 'Bottom' };
 // a piece drawn small, in the widest band's colours, for the tiles
@@ -236,7 +236,7 @@ function dBuildControls() {
     dSwatches('Ground', P + 'bg', b.bg, true) + dSwatches(b.el === 'shapes' ? 'First shape' : 'Main', P + 'fg', b.fg) + dSwatches(b.shape2 ? 'Second shape' : 'Second', P + 'fg2', b.fg2) +
     (b.el === 'shapes' && b.links !== 'none' ? dSwatches('Links', P + 'link', b.link) : '') +
     `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
-    (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ['swag', 'Swag']], 'three')}</div>` +
+    (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'shapes' : 'three')}</div>` +
       (b.curve !== 'straight' ? dSlider('Waves', P + 'period', b.period, -8, -1.5, 0.1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
     (['scroll', 'dots', 'beads', 'shapes'].includes(b.el) ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
@@ -265,7 +265,7 @@ function dBuildControls() {
     (sp.pieces.length < 6 ? `<div class="field"><span class="lbl">Add a piece</span>${dLocalTiles('dpkind', dAddKind, Object.keys(Border.PIECE_LABELS).map(k => [k, Border.PIECE_LABELS[k], dPieceThumb(k)]), 'shapes')}${dLocalTiles('dpat', dAddAt, Object.entries(PLACE_NAMES), 'three')}<button class="wide" data-act="addp">Add a piece</button></div>` : '');
   const z = sp.frieze;
   const bottom = `<label class="check"><input type="checkbox" data-act="frieze"${z ? ' checked' : ''}> A band across the bottom</label>` +
-    (z ? `<div class="field"><span class="lbl">Pattern</span>${elTiles('frieze.el', { ...b, ...z, curve: 'straight' }, Border.ELEMENTS.filter(e => e !== 'shapes'))}</div>` + dSwatches('Ground', 'frieze.bg', z.bg, true) + dSwatches('Main', 'frieze.fg', z.fg) + dSwatches('Second', 'frieze.fg2', z.fg2) : '');
+    (z ? `<div class="field"><span class="lbl">Pattern</span>${elTiles('frieze.el', { ...b, ...z, curve: 'straight' }, Border.ELEMENTS.filter(e => e !== 'shapes' && e !== 'strands'))}</div>` + dSwatches('Ground', 'frieze.bg', z.bg, true) + dSwatches('Main', 'frieze.fg', z.fg) + dSwatches('Second', 'frieze.fg2', z.fg2) : '');
   const top = $('#dside').scrollTop;
   dctl.innerHTML = dSection('Bands', bands) + dSection('Colours', colours) + dSection('Effects', fx) + dSection('Corners and pieces', pieces) + dSection('Bottom', bottom) +
     dSection('Notes', '<ul class="dnotes" id="dnotes"></ul>');

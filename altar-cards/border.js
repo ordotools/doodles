@@ -7,8 +7,8 @@
   const col = (pal, i) => (i < 0 ? 'none' : i === 9 ? '#ffffff' : i === 5 ? pal.gold : pal.colors[i]);
 
   // ---------- The spec: a border is plain JSON, and everything loaded passes through cleanSpec ----------
-  const ELEMENTS = ['plain', 'dots', 'beads', 'florets', 'rosette', 'meander', 'chevron', 'twist', 'vine', 'laurel', 'checker', 'scallop', 'rope', 'plait', 'scroll', 'shapes'];
-  const PATH_ELEMENTS = ['rope', 'plait', 'scroll'];
+  const ELEMENTS = ['plain', 'dots', 'beads', 'florets', 'rosette', 'meander', 'chevron', 'twist', 'vine', 'laurel', 'checker', 'scallop', 'rope', 'plait', 'scroll', 'shapes', 'strands'];
+  const PATH_ELEMENTS = ['rope', 'plait', 'scroll', 'strands'];
   const GROUNDS = ['flat', 'diamond', 'dots'], CURVES = ['straight', 'wave', 'swag'];
   const CORNERS = ['block', 'boss', 'rosette', 'capitals', 'none'], KINDS = ['boss', 'rosette', 'medallion', 'cartouche'], PLACES = ['sides', 'top', 'bottom'];
   const FX = ['keyline', 'shade', 'shadow', 'wobble', 'grain'];
@@ -41,6 +41,12 @@
     const o = obj(raw) || {};
     return { kind: one(o.kind, Object.keys(SHAPES), d.kind), size: num(o.size, 0.3, 1, d.size), level: [1, 2, 3].includes(o.level) ? o.level : d.level, turn: one(o.turn, BAND_TURNS, d.turn) };
   };
+  // A Strands band: n twisted strands. Only strands bands carry this.
+  const STRAND_LOOKS = ['smooth', 'rope'], STRAND = { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' };
+  const cleanStrand = raw => {
+    const o = obj(raw) || {};
+    return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0, 1, STRAND.wave), cross: Math.round(num(o.cross, 1, 8, STRAND.cross)), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 1, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
+  };
   function cleanBand(raw) {
     const b = obj(raw);
     if (!b || !ELEMENTS.includes(b.el)) return band();
@@ -48,11 +54,12 @@
       shape: cleanBandShape(b.shape), ...(obj(b.shape2) ? { shape2: cleanBandShape(b.shape2, { ...BAND_SHAPE, size: 0.4 }) } : {}),
       links: one(b.links, LINKS, 'none'), link: slot(b.link, 5),
     };
+    const strand = b.el === 'strands' ? { strand: cleanStrand(b.strand) } : {};
     return {
       el: b.el, w: snap(num(b.w, W[0], W[6], BAND.w)), bg: slot(b.bg, BAND.bg, true), fg: slot(b.fg, BAND.fg), fg2: slot(b.fg2, BAND.fg2),
-      ground: one(b.ground, GROUNDS, 'flat'), curve: one(b.curve, CURVES, 'straight'), period: num(b.period, 1.5, 8, BAND.period),
+      ground: one(b.ground, GROUNDS, 'flat'), curve: one(b.curve, b.el === 'strands' ? ['straight', 'wave'] : CURVES, 'straight'), period: num(b.period, 1.5, 8, BAND.period),
       amp: num(b.amp, 0, 0.35, BAND.amp), size: num(b.size, 0.3, 1, BAND.size), density: num(b.density, 0, 1, BAND.density),
-      seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)), ...shapes,
+      seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)), ...shapes, ...strand,
     };
   }
   // All bands together stay within 0.2u, so a border never crowds the text out. The widest band steps down one step at a
@@ -94,7 +101,7 @@
       ...(typeof s.cornerSize === 'number' && isFinite(s.cornerSize) ? { cornerSize: num(s.cornerSize, 0.3, 2, 1) } : {}),
       ...([1, 2, 3].includes(s.cornerLevel) ? { cornerLevel: s.cornerLevel } : {}),
       pieces: pieces.slice(0, 6).filter(obj).map(cleanPiece),
-      frieze: z ? { el: one(z.el, ELEMENTS.filter(e => e !== 'shapes'), 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
+      frieze: z ? { el: one(z.el, ELEMENTS.filter(e => e !== 'shapes' && e !== 'strands'), 'rosette'), bg: slot(z.bg, 3, true), fg: slot(z.fg, 1), fg2: slot(z.fg2, 2) } : null,
     };
   }
 
@@ -889,7 +896,7 @@
     };
   }
 
-  const API = { SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

@@ -518,4 +518,16 @@ for (const p of B.SHAPE_BANDS) {
   for (const k of Object.keys(p.band)) assert.deepStrictEqual(b[k], p.band[k], p.id + ' is clean');
   assert.ok(B.borderSVG(sp, pal, 'round', 700, 900, 300).svg.length > 0);
 }
+// ---------- symmetry part 3: twisted strands ----------
+// strands bands: the field only on strands bands, cleaned and idempotent; no swag; no strands frieze
+assert.ok(!('strand' in B.cleanSpec(ds).bands[0]), 'other bands gain nothing');
+const stb = o => B.cleanSpec({ ...ds, corner: 'none', bands: [{ ...ds.bands[0], el: 'strands', w: 0.05, ...o }] });
+assert.ok(B.PATH_ELEMENTS.includes('strands'));
+assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' });
+const sjk = stb({ strand: { n: 9.5, wave: 'x', cross: -2, lobe: 'x', loop: -1, look: 'chain' }, curve: 'swag' });
+assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 1, lobe: 0, loop: 0, look: 'smooth' }); // already within the limits, so Task 3's clamp leaves it
+assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sjk))), sjk);
+assert.deepStrictEqual(stb({ strand: 'junk' }).bands[0].strand, B.STRAND);
+assert.strictEqual(B.cleanSpec({ ...ds, frieze: { el: 'strands', bg: 3, fg: 1, fg2: 2 } }).frieze.el, 'rosette', 'no strands frieze');
 console.log('ok');
