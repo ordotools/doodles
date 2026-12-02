@@ -822,12 +822,17 @@
   // A path element along one side; cuts ([s0, s1] along the side) leave gaps that end in a collar and two curls.
   // g: the side's grid (sideGrid) and the band's spacings (pathChoices). The path's phase is on the grid from the side's
   // middle; the rider's phase runs along the path's arc length, so a run cut by a piece keeps the side's repeats.
-  function pathOne(b, side, w, colors, Q, cuts, g) {
-    const { fx, u, idp } = Q.cx, Wr = w * b.size, { len, U, mid } = g, off = b.shift === 'between' ? 0.5 : 0;
+  // One side's path and phases: the path's phase pp over the side, its points all (with arc lengths cum), and the
+  // rider's phase rp over the path's arc length, on the grid from the side's middle.
+  function sidePath(b, side, w, g) {
+    const { len, U, mid } = g, off = b.shift === 'between' ? 0.5 : 0;
     const pp = pathPhase(len, mid, g.ps * U, off), all = pathAlong(side, b.curve, pp, b.amp * w), N = all.length - 1, cum = [0];
     for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(all[i][0] - all[i - 1][0], all[i][1] - all[i - 1][1]));
     const arcLen = cum[N], j = mid / len * N, i0 = Math.min(N - 1, Math.floor(j)), arcMid = cum[i0] + (cum[i0 + 1] - cum[i0]) * (j - i0);
-    const rp = pathPhase(arcLen, arcMid, g.rs * U * arcLen / len, off);
+    return { len, pp, all, N, cum, arcLen, rp: pathPhase(arcLen, arcMid, g.rs * U * arcLen / len, off) };
+  }
+  function pathOne(b, side, w, colors, Q, cuts, g) {
+    const { fx, u, idp } = Q.cx, Wr = w * b.size, { len, pp, all, N, cum, rp } = sidePath(b, side, w, g);
     const draw = (pts, ph) => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size, ph) : b.el === 'strands' ? strandsSVG(pts, w, colors, fx, u, idp, g.t, ph) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp, ph) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed, null, g.pitch, ph);
     const studs = () => b.el === 'rope' && b.curve === 'swag' ? cusps(side, pp, b.amp * w) : [];
     if (!cuts.length) return draw(all, rp) + studs().map(([x, y]) => `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`).join('');
@@ -853,6 +858,98 @@
   function pathBand(b, shape, W, H, c, w, colors, Q, cuts, units) {
     const choices = pathChoices(b, units[0].p, w, Q.cx.u, Q.cx.fx);
     return sides(shape, W, H, c).map((seg, k) => pathOne(b, seg, w, colors, Q, cuts[k], { ...sideGrid(seg, k, shape, units), ...choices })).join('');
+  }
+
+  // ---------- Corner loops: a path band as one ring ----------
+  // Phases laid end to end ([{ len, ph }]), each part's values carried on from where the last part ended. Same shape as
+  // phaseOf's result; past either end it runs straight on with the end slopes.
+  function chainPhase(parts) {
+    const S = [0], V = [0];
+    for (const p of parts) { S.push(S.at(-1) + p.len); V.push(V.at(-1) + p.ph.at(p.len) - p.ph.at(0)); }
+    const n = parts.length, find = (arr, x) => { let i = 0; while (i < n - 1 && x > arr[i + 1]) i++; return i; };
+    const at0 = s => { const i = find(S, s), p = parts[i], l = Math.min(p.len, Math.max(0, s - S[i])); return V[i] + p.ph.at(l) - p.ph.at(0); };
+    const d0 = s => { const i = find(S, s), p = parts[i]; return p.ph.d(Math.min(p.len, Math.max(0, s - S[i]))); };
+    const inv0 = v => { const i = find(V, v), p = parts[i]; return S[i] + Math.min(p.len, Math.max(0, p.ph.inv(v - V[i] + p.ph.at(0)))); };
+    return phaseOf(S[n], parts[0].ph.t, at0, d0, inv0);
+  }
+  // How far a band's pattern reaches either side of its centreline: a loop tighter than this would fold it.
+  function riderReach(b, w, choices) {
+    if (b.el === 'rope') return 0.5 * b.size * w;
+    if (b.el === 'plait') return (0.32 * b.size + 0.085) * w;
+    if (b.el === 'strands') { const t = choices.t || STRAND, sw = w * strandWidth(t.n, t.look); return t.wave * (w / 2 - sw / 2) + sw / 2; }
+    return 0.3 * w; // the vine's stem
+  }
+  const unitDir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const linePts = (a, b) => evenPts([a, b]);
+  const linear = (len, m) => phaseOf(len, len / m, s => m * s / len, () => m / len, v => v * len / m);
+  // A path band's centreline round the whole ring, sides joined at the corners, with one rider phase over it all.
+  // Order: left (up), top-left corner, top, top-right, right (down), bottom-right, bottom (leftwards), bottom-left; the
+  // ring starts and ends at the bottom-left corner. Corners: 'loop' or 'knot' (cornerLoop at the corner, shrunk to fit
+  // inside the drawing, stepping down a level when it can't fit without folding the pattern), 'bend' (a smooth join
+  // with no loop) and 'join' (an arch's springing, where the sides already meet smoothly).
+  function ringPath(b, shape, W, H, c, w, units, choices) {
+    const segs = sides(shape, W, H, c), SP = segs.map((seg, k) => sidePath(b, seg, w, { ...sideGrid(seg, k, shape, units), ...choices }));
+    const hr = riderReach(b, w, choices), lim = w / 2, swag = b.curve === 'swag';
+    const inside = pts => pts.every(([x, y]) => x >= lim && y >= lim && x <= W - lim && y <= H - lim);
+    const endDir = (k, end) => { const q = swag ? segs[k] : SP[k].all, n = q.length - 1; return end ? unitDir(q[n - 1], q[n]) : unitDir(q[0], q[1]); };
+    const kindOf = k => (shape !== 'square' && k < 2 ? (shape === 'segmental' ? 'bend' : 'join') : b.loop === 2 ? 'knot' : 'loop');
+    const trim = [0, 0, 0, 0].map(() => [0, 0]), T = w; // arc trimmed off each side's start and end by a bend
+    const corners = [0, 1, 2, 3].map(k => {
+      const n = (k + 1) % 4, P1 = SP[k].all.at(-1), P2 = SP[n].all[0], dIn = endDir(k, true), dOut = endDir(n, false);
+      let kind = kindOf(k);
+      // the corner point where the two side lines cross (on a swag both sides end on cusps, apart)
+      const den = dIn[0] * dOut[1] - dIn[1] * dOut[0], tt = Math.abs(den) > 1e-9 ? ((P2[0] - P1[0]) * dOut[1] - (P2[1] - P1[1]) * dOut[0]) / den : 0;
+      const at = [P1[0] + dIn[0] * Math.max(0, tt), P1[1] + dIn[1] * Math.max(0, tt)];
+      let loop = null;
+      for (let level = kind === 'knot' ? 2 : 1; kind !== 'bend' && kind !== 'join' && level >= 1; level--) {
+        const fits = R => { const p = cornerLoop(at, dIn, dOut, R, level); return curveRadius(p) >= hr && inside(p) ? p : null; };
+        let R = (1 + Math.SQRT2) * (level === 2 ? 1.6 : 0.8) * w;
+        for (; !loop && curveRadius(cornerLoop(at, dIn, dOut, R, level)) >= hr; R *= 0.94) loop = fits(R);
+        if (!loop) continue;
+        R /= 0.94;
+        // resize so the loop holds a whole number of rider repeats: its length scales with R
+        const t = SP[k].rp.t, ll = walker(loop).len, opts = [Math.floor(ll / t), Math.ceil(ll / t)].filter(m => m >= 1).map(m => R * m * t / ll);
+        for (const R2 of opts.sort((x, y) => Math.abs(x - R) - Math.abs(y - R))) { const p = fits(R2); if (p) { loop = p; break; } }
+        kind = level === 2 ? 'knot' : 'loop';
+        break;
+      }
+      if (!loop && kind !== 'join') kind = 'bend';
+      // the corner takes the last stretch of this side and the first of the next, so any change of pace spreads over them
+      if (kind !== 'join') { trim[k][1] = kind === 'bend' ? T : Math.min(SP[k].rp.t, SP[k].arcLen / 4); trim[n][0] = kind === 'bend' ? T : Math.min(SP[n].rp.t, SP[n].arcLen / 4); }
+      return { k, n, kind, at, P1, P2, dIn, dOut, loop };
+    });
+    const parts = [], pts = [], sidesOut = [], out = [];
+    // a swag's springing cusps sit a hair apart: keep both points there
+    const join = q => { const last = pts.at(-1), same = last && Math.hypot(q[0][0] - last[0], q[0][1] - last[1]) < 1e-6; pts.push(...(same ? q.slice(1) : q)); };
+    let s = 0;
+    for (let k = 0; k < 4; k++) {
+      const sp = SP[k], [a, t1] = trim[k], z = sp.arcLen - t1, q = a || t1 ? subPath(sp.all, a, z) : sp.all;
+      sidesOut.push({ s0: s, s1: s + (z - a), i0: Math.max(0, pts.length - 1), trim: a, sp });
+      join(evenPts(q)); parts.push({ len: z - a, ph: sp.rp.from(a) }); s += z - a;
+      const C = corners[k];
+      if (C.kind === 'join') { out.push({ at: C.P1, s1: s, s2: s, x1: s, x2: s, kind: 'join' }); continue; }
+      const nx = SP[C.n], b0 = trim[C.n][0], tail = evenPts(subPath(sp.all, z, sp.arcLen)), head = evenPts(subPath(nx.all, 0, b0));
+      // the phase the trimmed ends held, plus whole repeats for what the corner adds
+      let inc = sp.rp.at(sp.arcLen) - sp.rp.at(z) + nx.rp.at(b0) - nx.rp.at(0), mid;
+      if (C.kind === 'bend') { // a cubic from the trimmed end to the trimmed start
+        const A0 = tail[0], B0 = head.at(-1), d1 = unitDir(q.at(-2), A0), d2 = unitDir(B0, walker(nx.all).at(b0 + 1).slice(0, 2)), L = 0.55 * Math.hypot(B0[0] - A0[0], B0[1] - A0[1]);
+        const c1 = [A0[0] + d1[0] * L, A0[1] + d1[1] * L], c2 = [B0[0] - d2[0] * L, B0[1] - d2[1] * L], cb = [];
+        for (let i = 0; i <= 60; i++) { const t = i / 60, v = 1 - t; cb.push([0, 1].map(j => v * v * v * A0[j] + 3 * v * v * t * c1[j] + 3 * v * t * t * c2[j] + t * t * t * B0[j])); }
+        mid = evenPts(cb);
+      } else { // on a swag a run from the cusp to the corner point and back out; the loop between
+        const ll = walker(C.loop).len, t = sp.rp.t;
+        const lead = Math.hypot(C.at[0] - C.P1[0], C.at[1] - C.P1[1]) > 1e-6 ? linePts(C.P1, C.at) : [C.at], back = Math.hypot(C.at[0] - C.P2[0], C.at[1] - C.P2[1]) > 1e-6 ? linePts(C.at, C.P2) : [C.at];
+        inc += Math.max(1, Math.round((walker(lead).len + ll + walker(back).len) / t));
+        const pre = walker([...tail, ...lead.slice(1)]).len;
+        mid = [...tail, ...lead.slice(1), ...C.loop.slice(1), ...back.slice(1), ...head.slice(1)];
+        C.x1 = s + pre; C.x2 = s + pre + ll;
+      }
+      mid = mid.filter((p, i) => !i || Math.hypot(p[0] - mid[i - 1][0], p[1] - mid[i - 1][1]) > 1e-9);
+      const ml = walker(mid).len, s1 = s;
+      join(mid); parts.push({ len: ml, ph: linear(ml, inc) }); s += ml;
+      out.push({ at: C.at, s1, s2: s, x1: C.x1 ?? s1, x2: C.x2 ?? s, kind: C.kind });
+    }
+    return { pts, ph: chainPhase(parts), len: s, sides: sidesOut, corners: out };
   }
 
   // ---------- Placed pieces and corner pieces, centred at (0, 0) with radius r ----------
@@ -1385,7 +1482,7 @@
     };
   }
 
-  const API = { LOOPS, cornerLoop, curveRadius, hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { LOOPS, cornerLoop, curveRadius, chainPhase, ringPath, riderReach, hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

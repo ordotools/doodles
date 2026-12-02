@@ -947,4 +947,56 @@ for (const level of [1, 2]) {
   assert.ok(p.every((q, i) => d(q, m[i]) < 1.5), `level ${level} symmetric`);
   assert.ok(B.curveRadius(p) >= (level === 1 ? 0.25 : 0.12) * R, 'no kinks');
 }
+
+// corner loops: the ring
+{
+  const pal = A.PALETTES.chromolith, W = 700, H = 900, u = 300;
+  const ring = (el, curve, shape, loop, bands) => {
+    const sp = B.cleanSpec({ bands: bands || [{ el: 'dots', w: 0.024 }, { el, w: 0.068, curve, loop, amp: 0.2 }, { el: 'beads', w: 0.024 }] });
+    const units = B.borderUnits(sp, shape, W, H, u), m0 = B.SCALE.margin * u;
+    let d = m0; const i = sp.bands.findIndex(x => B.PATH_ELEMENTS.includes(x.el));
+    for (let k = 0; k < i; k++) d += sp.bands[k].w * u;
+    const b = sp.bands[i], w = b.w * u;
+    return { b, w, r: B.ringPath(b, shape, W, H, d + w / 2, w, units, B.pathChoices(b, units[0].p, w, u, sp.fx)) };
+  };
+  const kindsSeen = new Set();
+  for (const el of B.PATH_ELEMENTS) for (const curve of el === 'strands' ? ['straight', 'wave'] : ['straight', 'wave', 'swag'])
+    for (const shape of ['square', 'round', 'pointed', 'segmental']) for (const loop of [1, 2]) {
+      const { r, w } = ring(el, curve, shape, loop), p = r.pts, tag = `${el} ${curve} ${shape} ${loop}`;
+      assert.ok(p.every((q, k) => !k || Math.hypot(q[0] - p[k - 1][0], q[1] - p[k - 1][1]) <= 2.01), `${tag}: no gaps`);
+      assert.ok(Math.hypot(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]) < 1e-6, `${tag}: closed`);
+      if (curve !== 'swag') for (let k = 2; k < p.length; k++) { // swag has cusps by design, and a pointed arch its apex
+        if (shape === 'pointed' && Math.abs(p[k - 1][0] - W / 2) < w && p[k - 1][1] < H / 2) continue;
+        const a = Math.atan2(p[k - 1][1] - p[k - 2][1], p[k - 1][0] - p[k - 2][0]), z = Math.atan2(p[k][1] - p[k - 1][1], p[k][0] - p[k - 1][0]);
+        assert.ok(Math.abs(Math.atan2(Math.sin(z - a), Math.cos(z - a))) < 0.35, `${tag}: smooth at ${k}`);
+      }
+      const whole = v => Math.abs(v - Math.round(v)) < 1e-6;
+      for (const c of r.corners) { kindsSeen.add(c.kind); assert.ok(c.s1 <= c.x1 && c.x1 <= c.x2 && c.x2 <= c.s2, `${tag}: the crossing inside the corner's stretch`); }
+      assert.ok(whole(r.ph.at(r.len) - r.ph.at(0)), `${tag}: whole round the ring`);
+      for (const c of r.corners) if (c.kind !== 'join') {
+        const pace = (r.ph.at(c.s2) - r.ph.at(c.s1)) / ((c.s2 - c.s1) / r.ph.t);
+        assert.ok(pace > 0.75 && pace < 1.35, `${tag}: pace at the ${c.kind} ${pace}`);
+      }
+      assert.ok(p.every(([x, y]) => x >= w / 2 - 1e-6 && y >= w / 2 - 1e-6 && x <= W - w / 2 + 1e-6 && y <= H - w / 2 + 1e-6), `${tag}: inside the mat`);
+      assert.strictEqual(r.corners.filter(c => c.kind === 'join').length, shape === 'round' || shape === 'pointed' ? 2 : 0, `${tag}: arches join at the springing`);
+    }
+  assert.ok(kindsSeen.has('loop'), 'some corners loop');
+  // outermost band with only the margin outside: falls back, never breaks
+  const tight = ring('rope', 'straight', 'square', 2, [{ el: 'rope', w: 0.068, loop: 2 }]);
+  assert.ok(tight.r.corners.every(c => c.kind !== 'knot'), 'no room for a knot on the outermost band');
+  assert.ok(tight.r.pts.every(([x, y]) => x >= tight.w / 2 - 1e-6 && y >= tight.w / 2 - 1e-6));
+  // chainPhase
+  const P = B.chainPhase([{ len: 100, ph: B.wholePhase(100, 25) }, { len: 50, ph: B.wholePhase(50, 25) }]);
+  assert.ok(Math.abs(P.at(150) - P.at(0) - 6) < 1e-9 && Math.abs(P.inv(P.at(120)) - 120) < 1e-6 && Math.abs(P.from(100).at(0) - P.at(100)) < 1e-9);
+}
+// on generated borders, every loop stays inside the mat
+for (let s = 0; s < 200; s++) for (const shape of ['square', 'round']) {
+  const pal = A.PALETTES.chromolith, sp = B.cleanSpec(B.genBorder(s, 0.8, pal)), W = 700, H = 900, u = 300, units = B.borderUnits(sp, shape, W, H, u);
+  let d = B.SCALE.margin * u;
+  for (const b of sp.bands) {
+    const w = b.w * u;
+    if (B.PATH_ELEMENTS.includes(b.el)) assert.ok(B.ringPath(b, shape, W, H, d + w / 2, w, units, B.pathChoices(b, units[0].p, w, u, sp.fx)).pts.every(([x, y]) => x >= w / 2 - 1e-6 && y >= w / 2 - 1e-6 && x <= W - w / 2 + 1e-6 && y <= H - w / 2 + 1e-6), `seed ${s} ${shape}`);
+    d += w;
+  }
+}
 console.log('ok');
