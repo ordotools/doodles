@@ -181,6 +181,9 @@ Talked through on 2026-12-02. The user: *"they just look bland and don't really 
   - Shape count: a ground pattern in every initial on three cards adds up.
 - **Open, for the user:** which traditional types come first, and which drop caps they have in mind (from a missal, a book).
 
+### 5. Rhythm: designed; Part 1 built
+Design: `docs/superpowers/specs/2026-12-02-rhythm-design.md`. Part 1 (the unit, tile and Shapes bands, frieze, divider, pieces, designer) plan: `docs/superpowers/plans/2026-12-02-rhythm-part1-tiles.md`, built. Part 2 (paths, rope, plait, vine and strands) is next. The user: *"I would like the patterns to have proportional spacing so that they can be shifted at a common unit and always line up on top, below or between each other."*
+
 ## How these were measured
 
 The contrast and repeat numbers come from a throwaway script that loads `art.js` and `border.js` in Node. It runs `genBorder(seed, 0.8)` over seeds 0–199 in every palette and computes WCAG relative luminance contrast. Item 4 above should turn it into asserts in `test.js`.

@@ -212,6 +212,7 @@ const elTiles = (sp, band, els = Border.ELEMENTS) => dTiles(sp, band.el, els.map
 function presetBand(b, p) {
   const o = { ...b, el: 'shapes', ...structuredClone(p.band) };
   if (!p.band.shape2) delete o.shape2;
+  o.space = Border.naturalSpace(o);
   return o;
 }
 // a band turned into a ready-made Strands band: its strands change, its colours and width stay; strands never swag
@@ -272,7 +273,9 @@ function dBuildControls() {
     (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'two' : 'three')}</div>` +
       (b.curve !== 'straight' ? dSlider('Waves', P + 'period', b.period, -8, -1.5, 0.1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
-    (['scroll', 'dots', 'beads', 'shapes'].includes(b.el) ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
+    (Border.onGrid(b) ? dSlider('Spacing', P + 'space', Border.SPACES.indexOf(b.space ?? Border.naturalSpace(b)), 0, Border.SPACES.length - 1, 1, ['Close', 'Wide']) +
+      `<div class="field"><span class="lbl">Shift</span>${dTiles(P + 'shift', b.shift || 'on', [['on', 'On'], ['between', 'Between']], 'two')}</div>` : '') +
+    (b.el === 'scroll' ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
   const colours = `<div class="tiles pal">${palTiles('dpalette')}</div>` +
     `<button class="wide" data-act="comp">Complementary colour for this band</button>`;
   const fx = [['Outlines', 'keyline', ['None', 'Strong']], ['Light and shade', 'shade', ['Flat', 'Modelled']], ['Shadow', 'shadow', ['None', 'Deep']], ['Hand wobble', 'wobble', ['None', 'Loose']], ['Grain', 'grain', ['None', 'Heavy']]]
@@ -345,6 +348,7 @@ dctl.addEventListener('input', e => {
     redrawDesigner(false);
     return;
   }
+  if (/^bands\.\d+\.space$/.test(el.dataset.sp)) v = Border.SPACES[v]; // the slider steps through the spacings
   if (/^bands\.\d+\.w$/.test(el.dataset.sp)) { // the slider moves through the scale's steps; a band can only widen into the room the others leave
     const bs = state.border.spec.bands, others = bs.reduce((a, b, i) => a + (i === dBand ? 0 : b.w), 0), W = Border.SCALE.bands;
     let i = v;

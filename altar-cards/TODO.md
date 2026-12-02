@@ -11,6 +11,7 @@
 
 ## Known issues
 - [ ] Building blocks and proportion: what holds up, what doesn't, and an ordered plan are in `docs/building-blocks-review.md`.
+- [ ] Rhythm Part 2: Wave and Swag paths, rope, plait, vine and strands on the common unit (see `docs/superpowers/specs/2026-12-02-rhythm-design.md`).
 - [ ] Border designer follow-ups: known problems, decisions to revisit and ideas are in `docs/border-designer-followups.md`.
 - [ ] The selection outline of a passage at the top of an arched card reaches into the closed apex.
 - [ ] Past 80 image URLs, `svgImg` frees the oldest one not on the page, including tiles built for the same render but not yet inserted, so some pattern tiles show blank on the designer's first open (the strand tiles make this more likely).
