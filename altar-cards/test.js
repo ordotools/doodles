@@ -74,7 +74,10 @@ assert.deepStrictEqual(B.genBorder(42, 0.9, A.PALETTES.chromolith), B.genBorder(
 for (const seed of [1, 7, 42, 99]) {
   const g = B.genBorder(seed, 0.9, A.PALETTES.chromolith), grid = g.bands.filter(B.onGrid);
   assert.strictEqual(g.v, 2);
-  assert.ok(grid.every(b => B.SPACES.includes(b.space)) && grid.every((b, i) => b.shift === (i % 2 ? 'between' : 'on')));
+  assert.ok(grid.every(b => B.SPACES.includes(b.space)));
+  const patterned = g.bands.filter(b => b.el !== 'plain');
+  assert.ok(patterned.every((b, i) => b.shift === (i % 2 ? 'between' : 'on')));
+  assert.ok(g.bands.filter(b => B.PATH_ELEMENTS.includes(b.el)).every(b => B.PATH_SPACES.includes(b.pathSpace)));
   assert.deepStrictEqual(B.cleanSpec(g).bands.map(b => b.space), g.bands.map(b => b.space), 'cleaning keeps the generator\'s spacing');
 }
 assert.deepStrictEqual(B.cleanSpec(B.genBorder(7, 0.6, A.PALETTES.chromolith)), B.genBorder(7, 0.6, A.PALETTES.chromolith));    // generator output is already clean
@@ -296,10 +299,11 @@ assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field un
 
 // ---------- symmetry part 1: shapes and pieces ----------
 // Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work and re-recorded for the rhythm work (spec v2,
-// tiles on the common unit). Bands-only output must not change by accident.
-const GOLD_BANDS = [["b:gilt-plait","square",4266736341],["b:gilt-plait","round",1182234528],["b:rope-swag","square",3101399648],["b:rope-swag","round",3938218004],["b:scrolling-vine","square",3189886245],["b:scrolling-vine","round",3845740763],["b:simple-rule","square",3032812250],["b:simple-rule","round",620689119],["g:0","square",2624333527],["g:0","round",1004470441],["g:1","square",779663633],["g:1","round",2912566254],["g:2","square",1585017516],["g:2","round",2461969378],["g:3","square",3634224049],["g:3","round",10789260],["g:4","square",848779985],["g:4","round",2981536491],["g:5","square",1093180856],["g:5","round",4071567023]];
+// tiles on the common unit) and again when path bands gained a shift (the bands after them restagger; the path bands' empty tile groups move).
+// Bands-only output must not change by accident.
+const GOLD_BANDS = [["b:gilt-plait","square",1590884244],["b:gilt-plait","round",1660381762],["b:rope-swag","square",3060245892],["b:rope-swag","round",1887255424],["b:scrolling-vine","square",1530211490],["b:scrolling-vine","round",958616291],["b:simple-rule","square",3032812250],["b:simple-rule","round",620689119],["g:0","square",4087170719],["g:0","round",912004713],["g:1","square",779663633],["g:1","round",2912566254],["g:2","square",1585017516],["g:2","round",2461969378],["g:3","square",3634224049],["g:3","round",10789260],["g:4","square",848779985],["g:4","round",2981536491],["g:5","square",1093180856],["g:5","round",4071567023]];
 // GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same.
-const GOLD_PIECES = [["B:rope-swag","square",1976331510],["B:rope-swag","round",833822683],["B:scrolling-vine","square",3688166831],["B:scrolling-vine","round",296260354],["P","square",4171154816],["P","round",2655679085]];
+const GOLD_PIECES = [["B:rope-swag","square",988906304],["B:rope-swag","round",513998632],["B:scrolling-vine","square",2162800879],["B:scrolling-vine","round",437228411],["P","square",4171154816],["P","round",2655679085]];
 const goldSpec = name => {
   const [k, v] = name.split(':');
   if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
@@ -696,8 +700,19 @@ const junkSp = B.cleanSpec({ ...B.defaultSpec(), bands: [{ ...B.defaultSpec().ba
 assert.deepStrictEqual([junkSp.bands[0].space, junkSp.bands[0].shift], [0.5, 'on']);
 const kept = B.cleanSpec({ ...B.defaultSpec(), bands: [{ ...B.defaultSpec().bands[0], space: 3, shift: 'between' }] });
 assert.deepStrictEqual([kept.bands[0].space, kept.bands[0].shift], [3, 'between']);
+// path bands: a spacing (not rope), a shift and a path spacing, worked out from how they drew; kept as set when valid
+const pb = o => ({ el: 'plain', w: B.SCALE.bands[4], bg: 0, fg: 1, fg2: 2, ...o });
+const pv = B.cleanSpec({ ...ds, bands: [pb({ el: 'rope', curve: 'swag', period: 2.6 }), pb({ el: 'plait' }), pb({ el: 'scroll', density: 0.5 }), pb({ el: 'strands', strand: { ...B.STRAND, cross: 3 } })] });
+assert.deepStrictEqual(pv.bands.map(b => [b.space, b.shift, b.pathSpace]), [[undefined, 'on', 3], [2, 'between', 3], [3, 'on', 3], [1.5, 'between', 3]]);
+assert.ok(!('space' in pv.bands[0]), 'rope bars follow its thickness');
+assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(pv))), pv, 'idempotent');
+const pj = B.cleanSpec({ ...ds, bands: [pb({ el: 'rope', space: 1, shift: 7, pathSpace: 5 }), pb({ el: 'strands', space: 'x', shift: 'between', pathSpace: 6 })] });
+assert.deepStrictEqual(pj.bands.map(b => [b.space, b.shift, b.pathSpace]), [[undefined, 'on', 3], [1.5, 'between', 6]]);
+assert.ok(!('shift' in B.cleanSpec({ ...ds, bands: [pb({ shift: 'on' })] }).bands[0]), 'plain bands carry no shift');
+assert.strictEqual(B.drawnPath({ el: 'rope', w: 0.09, pathSpace: 1 }, 14.4, 0.09 * 300), 3, 'a path never draws tighter than 1.5 band widths'); // 3 × 14.4 ≥ 1.5 × 27
+assert.deepStrictEqual([0.5, 1.2, 5, 100].map(B.snapPath), [1, 1, 6, 12]);
 const noGrid = B.cleanSpec({ ...B.defaultSpec(), bands: ['plain', 'rope', 'strands'].map(el => ({ ...B.defaultSpec().bands[0], el, space: 1, shift: 'on' })) });
-assert.ok(noGrid.bands.every(b => !('space' in b) && !('shift' in b)), 'plain and path bands stay as today');
+assert.ok(!('space' in noGrid.bands[0]) && !('shift' in noGrid.bands[0]) && !('space' in noGrid.bands[1]) && noGrid.bands[1].shift === 'on' && noGrid.bands[2].space === 1, 'plain carries nothing, rope no spacing');
 assert.ok(B.BUILTIN.every(e => e.spec.bands.every(b => !B.onGrid(b) || (B.SPACES.includes(b.space) && ['on', 'between'].includes(b.shift)))));
 // every tile on every band sits on the quarter-unit grid through the middle of each side, at either Width
 const centres = (svg, rot) => [...svg.matchAll(new RegExp(`translate\\(([-\\d.]+) ([-\\d.]+)\\) rotate\\(${rot}\\)`, 'g'))].map(m => [+m[1], +m[2]]);

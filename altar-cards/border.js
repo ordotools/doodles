@@ -65,15 +65,18 @@
     };
     // tile and shapes bands: a spacing kept as set, else worked out from how the band drew before the common unit;
     // a missing shift is filled in by cleanSpec, which staggers the bands
-    if (onGrid(o)) { o.space = SPACES.includes(b.space) ? b.space : naturalSpace(o); if (SHIFTS.includes(b.shift)) o.shift = b.shift; }
+    if (hasSpace(o)) o.space = SPACES.includes(b.space) ? b.space : naturalSpace(o);
+    if (PATH_ELEMENTS.includes(o.el)) o.pathSpace = PATH_SPACES.includes(b.pathSpace) ? b.pathSpace : naturalPath(o);
+    if (o.el !== 'plain' && SHIFTS.includes(b.shift)) o.shift = b.shift;
     return o;
   }
   const SHIFTS = ['on', 'between'];
   const onGrid = b => !PATH_ELEMENTS.includes(b.el) && b.el !== 'plain';
+  const hasSpace = b => b.el !== 'plain' && b.el !== 'rope'; // rope bars follow its thickness
   // Bands without a shift alternate On, Between, On… so an old border gets the staggered look
   function staggerBands(bands) {
     let n = 0;
-    for (const b of bands) if (onGrid(b) && !b.shift) b.shift = SHIFTS[n++ % 2];
+    for (const b of bands) if (b.el !== 'plain' && !b.shift) b.shift = SHIFTS[n++ % 2];
     return bands;
   }
   // All bands together stay within 0.2u, so a border never crowds the text out. The widest band steps down one step at a
@@ -625,12 +628,27 @@
   const maxSize = b => Math.max(...[b.shape, b.shape2].filter(Boolean).map(s => s.size));
   // A tile's length as drawn before the common unit, and the shortest it may be, both in band widths
   function naturalTile(b) {
+    if (b.el === 'plait') return 2.1;
+    if (b.el === 'scroll') return 2.6 * (1.3 - 0.6 * b.density);
+    if (b.el === 'strands') return 5 / ((b.strand && b.strand.cross) || STRAND.cross);
     if (b.el === 'shapes') return 2 * 0.45 * maxSize(b) * (2.2 - 1.05 * b.density);
     const t = (MOTIFS[b.el] || MOTIFS.plain).tile;
     return b.el === 'dots' || b.el === 'beads' ? t * (1.6 - 1.2 * b.density) : t;
   }
-  const minTile = b => (b.el === 'shapes' ? 0.99 * maxSize(b) : (MOTIFS[b.el] || MOTIFS.plain).min);
+  const minTile = b => (b.el === 'plait' ? 1.5 : b.el === 'scroll' ? 1.8 : b.el === 'strands' ? 0 : b.el === 'shapes' ? 0.99 * maxSize(b) : (MOTIFS[b.el] || MOTIFS.plain).min);
   const naturalSpace = b => snapSpace(naturalTile(b) * b.w * tilesPer(b) / SCALE.unit);
+  // Path bands: the spacing of their pattern, in units, worked out from the period they drew with
+  const PATH_SPACES = [1, 1.5, 2, 3, 4, 6, 8, 12];
+  const snapPath = x => PATH_SPACES.reduce((a, v) => (Math.abs(Math.log(v / x)) < Math.abs(Math.log(a / x)) ? v : a));
+  const naturalPath = b => snapPath(num(b.period, 1.5, 8, 3) * b.w / SCALE.unit);
+  // a path never draws tighter than 1.5 band widths: stepped wider until it doesn't, up to 12
+  function drawnPath(b, U, wPx) {
+    let i = PATH_SPACES.indexOf(b.pathSpace ?? naturalPath(b));
+    if (i < 0) i = PATH_SPACES.indexOf(naturalPath(b));
+    while (i < PATH_SPACES.length - 1 && PATH_SPACES[i] * U < 1.5 * wPx) i++;
+    return PATH_SPACES[i];
+  }
+  const spaceForCross = (w, cross) => snapSpace(5 * w / (cross * SCALE.unit)); // w in u
   // The spacing a band draws at with unit U px and width wPx: its own, stepped wider until its tiles don't overlap
   // Past 4 it may go on to 6 and 8 (still on the grid), which two alternating shapes on a wide band need.
   const DRAWN = [...SPACES, 6, 8];
@@ -1047,7 +1065,8 @@
         o.size = o.el === 'rope' ? q(0.45, 0.6, 2) : o.el === 'plait' ? 0.9 : 1;
         if (o.el === 'rope') o.fg = 5;
       }
-      if (onGrid(o)) o.space = naturalSpace(o);
+      if (PATH_ELEMENTS.includes(o.el)) o.pathSpace = naturalPath(o);
+      if (hasSpace(o)) o.space = naturalSpace(o);
       return o;
     });
     staggerBands(out);
@@ -1276,7 +1295,7 @@
     };
   }
 
-  const API = { onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
