@@ -69,10 +69,11 @@
     const was = { ...o, period: b.period, strand: rangeStrand(b.strand) };
     if (hasSpace(o)) o.space = (o.el === 'strands' ? DRAWN : SPACES).includes(b.space) ? b.space : naturalSpace(was);
     if (PATH_ELEMENTS.includes(o.el)) o.pathSpace = PATH_SPACES.includes(b.pathSpace) ? b.pathSpace : naturalPath(was);
+    if (PATH_ELEMENTS.includes(o.el)) o.loop = LOOPS.includes(Number(b.loop)) ? Number(b.loop) : 1; // corner loops: 0 off, 1 loop, 2 knot
     if (o.el !== 'plain' && SHIFTS.includes(b.shift)) o.shift = b.shift;
     return o;
   }
-  const SHIFTS = ['on', 'between'];
+  const SHIFTS = ['on', 'between'], LOOPS = [0, 1, 2];
   const onGrid = b => !PATH_ELEMENTS.includes(b.el) && b.el !== 'plain';
   const hasSpace = b => b.el !== 'plain' && b.el !== 'rope'; // rope bars follow its thickness
   // Bands without a shift alternate On, Between, On… so an old border gets the staggered look
@@ -1105,7 +1106,7 @@
     let frieze = richness > 0.5 && r() < 0.7 ? { el: pick(['rosette', 'rosette', 'florets']) } : null;
     if (frieze) { frieze.bg = groundAfter(-1, () => true, [0, 1, 2, 3]); frieze.fg = mainOn(frieze.bg); frieze.fg2 = rpick(GROUNDS5.filter(sl => sl !== frieze.fg && sl !== frieze.bg)); }
     // painted extras come from their own stream, so the picks above stay put
-    const rp = rng(seed ^ 0xfa1e), pk = a => a[Math.floor(rp() * a.length)], q = (lo, hi, d) => +(lo + rp() * (hi - lo)).toFixed(d);
+    const rl = rng(seed ^ 0x100b), rp = rng(seed ^ 0xfa1e), pk = a => a[Math.floor(rp() * a.length)], q = (lo, hi, d) => +(lo + rp() * (hi - lo)).toFixed(d);
     const out = bands.map(b => {
       const o = band({ el: b.motif, w: b.w, bg: b.bg, fg: b.fg, fg2: b.fg2, seed: Math.floor(rs() * 2 ** 31) });
       if (o.bg >= 0 && rp() < 0.5 * richness) o.ground = pk(['diamond', 'dots']);
@@ -1113,6 +1114,7 @@
         Object.assign(o, { w: W[5], curve: pk(o.el === 'rope' ? ['straight', 'wave', 'swag'] : ['straight', 'wave']), pathSpace: snapPath(q(2.6, 4, 2) * W[5] / SCALE.unit), amp: q(0.15, 0.25, 3), density: q(0.3, 0.7, 2) });
         o.size = o.el === 'rope' ? q(0.45, 0.6, 2) : o.el === 'plait' ? 0.9 : 1;
         if (o.el === 'rope') o.fg = 5;
+        o.loop = rl() < 0.5 ? 1 : 2;
       }
       if (hasSpace(o)) o.space = naturalSpace(o);
       return o;
@@ -1345,7 +1347,7 @@
     };
   }
 
-  const API = { hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { LOOPS, hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

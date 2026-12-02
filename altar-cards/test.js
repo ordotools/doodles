@@ -311,7 +311,9 @@ const goldSpec = name => {
   if (k === 'B') return B.BUILTIN.find(e => e.id === v).spec;
   return B.cleanSpec({ ...ds, pieces: [{ kind: 'medallion', at: 'top', size: 1, rot: 45 }, { kind: 'boss', at: 'sides', size: 1, rot: 0 }] });
 };
-const goldSVG = (name, shape, top) => { const o = B.borderSVG(goldSpec(name), pal, shape, 700, 900, 300, 1); return top ? o.svg + (o.top || '') : o.svg; };
+// the goldens are loops-off drawings: strip the corner-loop field so ids and output match what they were recorded from
+const noLoop = sp => ({ ...sp, bands: sp.bands.map(({ loop, ...b }) => b) });
+const goldSVG = (name, shape, top) => { const o = B.borderSVG(noLoop(goldSpec(name)), pal, shape, 700, 900, 300, 1); return top ? o.svg + (o.top || '') : o.svg; };
 GOLD_BANDS.forEach(([name, shape, h]) => assert.strictEqual(A.hash(goldSVG(name, shape)), h, 'unchanged: ' + name + ' ' + shape));
 // shape library: every outline fits the unit circle, studs sit inside, complexity adds layers
 const names = ['circle', 'square', 'diamond', 'triangle', 'hexagon', 'star5', 'star6', 'star8', 'cross', 'quatrefoil', 'fleur'];
@@ -909,4 +911,25 @@ for (const shape of ['round', 'pointed', 'segmental']) for (const el of ['rope',
 // old fields migrate and go
 const old = B.cleanSpec({ ...ds, bands: [pb({ el: 'rope', curve: 'wave', period: 2.6 }), pb({ el: 'strands', strand: { ...B.STRAND, cross: 3 } })] });
 assert.ok(old.bands.every(b => !('period' in b)) && !('cross' in old.bands[1].strand) && old.bands[0].pathSpace === 3 && old.bands[1].space === 1.5);
+
+// corner loops: the loop field
+{
+  const pal = A.PALETTES.chromolith, norm = s => s.replace(/\bb\d{6,10}-/g, 'bID-'), h = s => A.hash(norm(s));
+  const clean = b => B.cleanSpec({ bands: [b] }).bands[0];
+  assert.strictEqual(clean({ el: 'rope', w: 0.048 }).loop, 1, 'old path band loops');
+  assert.strictEqual(clean({ el: 'plait', w: 0.048, loop: 0 }).loop, 0);
+  assert.strictEqual(clean({ el: 'strands', w: 0.048, loop: '2' }).loop, 2, 'designer radio string');
+  assert.strictEqual(clean({ el: 'scroll', w: 0.048, loop: 7 }).loop, 1, 'invalid cleans to 1');
+  assert.ok(!('loop' in clean({ el: 'dots', w: 0.024, loop: 2 })), 'tile bands never carry it');
+  assert.ok(B.BUILTIN.every(e => e.spec.bands.every(b => B.PATH_ELEMENTS.includes(b.el) ? b.loop === 1 : !('loop' in b))));
+  const seen = new Set();
+  for (let s = 0; s < 60; s++) for (const b of B.genBorder(s, 0.9, pal).bands) if (B.PATH_ELEMENTS.includes(b.el)) seen.add(b.loop);
+  assert.deepStrictEqual([...seen].sort(), [1, 2], 'generator picks Loop and Knot');
+  // loops off draw exactly as before
+  const BEFORE = [[3529511372,3255770294,3297537402],[2282200370,3308680373,1315186218],[4102515832,3155236130,1691606571],[3343522522,28586876,3290918036],[1509848104,3177940808,949950331],[3200361013,191678369,133243255],[3444450784,1408320158,2817582451],[2728920447,744687078,2348055261],[1542532759,228464275,3853552125],[3349464832,2637152541,3916803812],[3719237674,2861756129,1667110136],[3072230134,1823306111,435647736]];
+  const specs = [...B.BUILTIN.map(e => e.spec), ...[0, 1, 2, 3, 4, 5, 6, 7].map(s => B.cleanSpec(B.genBorder(s, 0.8, pal)))];
+  const off = sp => ({ ...sp, bands: sp.bands.map(b => ('loop' in b ? { ...b, loop: 0 } : b)) });
+  specs.forEach((sp, i) => ['square', 'round', 'segmental'].forEach((sh, j) =>
+    assert.strictEqual(h(B.borderSVG(off(sp), pal, sh, 700, 900, 300).svg), BEFORE[i][j], `loop 0 unchanged: spec ${i} ${sh}`)));
+}
 console.log('ok');
