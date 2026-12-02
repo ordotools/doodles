@@ -762,6 +762,54 @@
     for (let i = 1; i <= 60; i++) { const th = turns * 2 * Math.PI * i / 60, r = R0 * Math.exp(-b * th), a = a0 + sg * th; out.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); }
     return out;
   }
+  // ---------- Corner loops ----------
+  // A polyline resampled to equal steps of at most `step` px, keeping both ends exactly.
+  function evenPts(pts, step = 2) {
+    const wk = walker(pts), n = Math.max(1, Math.ceil(wk.len / step)), out = [];
+    for (let k = 0; k <= n; k++) out.push(wk.at(wk.len * k / n).slice(0, 2));
+    out[0] = pts[0].slice(); out[n] = pts[pts.length - 1].slice();
+    return out;
+  }
+  // The smallest radius of curvature along a polyline, from each triple of points.
+  function curveRadius(pts) {
+    let r = Infinity;
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      const cross = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+      if (cross > 1e-12) r = Math.min(r, ab * bc * ca / (2 * cross));
+    }
+    return r;
+  }
+  // A corner loop from C back to C: it leaves along dIn (the incoming side's direction, carried on past the corner),
+  // swings outward and comes back arriving along dOut, so the band crosses itself at C. Mirror-symmetric about the line
+  // through C along dIn - dOut. Level 1: one lobe, a cubic C, C + k dIn, C - k dOut, C. Level 2 (a knot): the band first
+  // runs on along each side's line past the corner and curls there, away from the other curl (a prolate trochoid), then the lobe joins the two curls.
+  // R: the farthest the loop reaches from C.
+  function cornerLoop(C, dIn, dOut, R, level = 1) {
+    const ml = Math.hypot(dIn[0] - dOut[0], dIn[1] - dOut[1]) || 1, m = [(dIn[0] - dOut[0]) / ml, (dIn[1] - dOut[1]) / ml];
+    const mirror = ([x, y]) => { const dx = x - C[0], dy = y - C[1], t = dx * m[0] + dy * m[1]; return [C[0] + 2 * t * m[0] - dx, C[1] + 2 * t * m[1] - dy]; };
+    const at = (s, n) => [C[0] + s * dIn[0] - n * dOut[0], C[1] + s * dIn[1] - n * dOut[1]]; // n outward of the incoming side
+    const build = sc => {
+      const half = [];
+      let s0 = 0;
+      if (level === 2) { // a run, then a curl over the next side's line, so the two curls point apart: x = L t + a sin(2 pi t), n = -a (1 - cos(2 pi t))
+        const a = 0.2 * sc, L = 1.2 * a, s1 = 0.15 * sc;
+        half.push(at(0, 0));
+        for (let i = 0; i <= 80; i++) { const t = i / 80; half.push(at(s1 + L * t + a * Math.sin(2 * Math.PI * t), -a * (1 - Math.cos(2 * Math.PI * t)))); }
+        s0 = s1 + L;
+      }
+      const E1 = at(s0, 0), E2 = mirror(E1), k = sc, q = [];
+      const c1 = [E1[0] + k * dIn[0], E1[1] + k * dIn[1]], c2 = [E2[0] - k * dOut[0], E2[1] - k * dOut[1]];
+      for (let i = 0; i <= 120; i++) { const t = i / 120, u = 1 - t; q.push([0, 1].map(j => u * u * u * E1[j] + 3 * u * u * t * c1[j] + 3 * u * t * t * c2[j] + t * t * t * E2[j])); }
+      const pts = [...half, ...q.slice(half.length ? 1 : 0), ...half.map(mirror).reverse().slice(1)];
+      if (!half.length) pts[0] = C.slice(), pts[pts.length - 1] = C.slice();
+      return pts;
+    };
+    const reach = sc => Math.max(...build(sc).map(p => Math.hypot(p[0] - C[0], p[1] - C[1])));
+    let lo = 0, hi = 4 * R; // reach grows with sc: bisect for R
+    for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (reach(mid) < R) lo = mid; else hi = mid; }
+    return evenPts(build((lo + hi) / 2));
+  }
   // One tapering outline along pts, width w0 at the start to w1 at the end, painted in the band's main colour.
   function tendrilSVG(pts, w0, w1, colors, Q) {
     const n = pts.length, L = [], R = [];
@@ -1347,7 +1395,7 @@
     };
   }
 
-  const API = { LOOPS, hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { LOOPS, cornerLoop, curveRadius, hasSpace, PATH_SPACES, snapPath, naturalPath, drawnPath, spaceForCross, onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, pathPhase, wholePhase, sideGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, cusps, pathChoices, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLadder, strandFit, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

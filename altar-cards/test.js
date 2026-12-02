@@ -932,4 +932,19 @@ assert.ok(old.bands.every(b => !('period' in b)) && !('cross' in old.bands[1].st
   specs.forEach((sp, i) => ['square', 'round', 'segmental'].forEach((sh, j) =>
     assert.strictEqual(h(B.borderSVG(off(sp), pal, sh, 700, 900, 300).svg), BEFORE[i][j], `loop 0 unchanged: spec ${i} ${sh}`)));
 }
+
+// corner loops: the curves
+for (const level of [1, 2]) {
+  const C = [100, 100], dIn = [0, -1], dOut = [1, 0], R = 60, p = B.cornerLoop(C, dIn, dOut, R, level), n = p.length - 1;
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), unit = (a, b) => { const l = d(a, b); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  assert.ok(d(p[0], C) < 1e-9 && d(p[n], C) < 1e-9, 'starts and ends at the corner');
+  assert.ok(d(unit(p[0], p[1]), dIn) < 0.05 && d(unit(p[n - 1], p[n]), dOut) < 0.05, 'tangents carry on from the sides');
+  assert.ok(Math.abs(Math.max(...p.map(q => d(q, C))) - R) < 1, 'reaches R');
+  assert.ok(p.every(q => q[0] <= C[0] + 1e-6 || q[1] <= C[1] + 1e-6), 'outward of the corner'); // top-left: up or left of C
+  assert.ok(p.every((q, i) => !i || d(q, p[i - 1]) <= 2.01), 'sampled every 2 px');
+  // mirror-symmetric about the diagonal through C: (x, y) -> (y, x) about C, reversed
+  const m = p.map(([x, y]) => [C[0] + (y - C[1]), C[1] + (x - C[0])]).reverse();
+  assert.ok(p.every((q, i) => d(q, m[i]) < 1.5), `level ${level} symmetric`);
+  assert.ok(B.curveRadius(p) >= (level === 1 ? 0.25 : 0.12) * R, 'no kinks');
+}
 console.log('ok');
