@@ -896,12 +896,6 @@
   // Extra turn inside a tile (local -y outward): base to the text, base outward, upright on the page (undo the side's
   // angle a), or every other occurrence k of the shape turned.
   const shapeTurn = (turn, a, k) => (turn === 'out' ? 180 : turn === 'upright' ? -a : turn === 'alt' && k % 2 ? 180 : 0);
-  // How many tiles fit a run: the count nearest len / tile with n % P === r (at least 1). A tie goes to the smaller
-  // count, so shapes never crowd.
-  function fitCount(len, tile, P = 1, r = 0) {
-    const x = len / tile, lo = Math.max(r || P, r + P * Math.floor((x - r) / P)), hi = lo + P;
-    return x - lo <= hi - x ? lo : hi;
-  }
   // Links inside one tile of length L, shape at the centre: a centre line; diagonals, two V's out to 0.38w either side, so
   // neighbouring tiles make a lattice round each shape; or a zigzag, one V per tile on alternate sides. Every link starts
   // and ends on the centreline at the tile's ends, so tiles join, and none reaches past them into a corner's square.
@@ -915,10 +909,8 @@
   // zigzag) occurs an odd number of times and both ends of a side match. With both shapes turning every other, the first wins.
   // Each shape's markup goes into <defs> once and every tile reuses it, so a band of small detailed shapes stays light.
   function shapeBand(b) {
-    const list = [b.shape, b.shape2].filter(Boolean), K = 0.45, memo = new Map(), alt = s => s && SHAPES[s.kind].turns && s.turn === 'alt';
+    const list = [b.shape, b.shape2].filter(Boolean), K = 0.45, memo = new Map();
     return {
-      tile: 2 * K * Math.max(...list.map(s => s.size)) * (2.2 - 1.05 * b.density),
-      fit: list.length > 1 ? (alt(b.shape) ? [4, 1] : alt(b.shape2) ? [4, 3] : [2, 1]) : alt(b.shape) || b.links === 'zigzag' ? [2, 1] : [1, 0],
       ...(b.links !== 'none' ? { under: (L, w, c, i, Q) => Q.strand(linkPath(b.links, L, w, i), c.link, 0.05 * w) } : {}),
       draw: (L, w, c, i, Q, a = 0) => {
         const j = i % list.length, s = list[j], R = s.size * K * w, colors = j ? { ...c, fg: c.fg2, fg2: c.fg } : c;
@@ -1082,22 +1074,31 @@
     return out;
   }
 
-  // One run of a band's tiles. Links (under) go down first in their own pass, so no shape is ever crossed by its
-  // neighbour's links. A shapes band fits its run to its count (fit), unless the run is too short to draw at all.
-  function runTiles(pts, M, tile, p0, p1, w, colors, Q) {
-    const len = walker(pts).len - p0 - p1, t = M.fit && M.fit[0] > 1 && len >= tile * 0.5 ? len / fitCount(len, tile, ...M.fit) : tile;
-    return (M.under ? along(pts, t, p0, (L, i) => M.under(L, w, colors, i, Q), p1) : '') + along(pts, t, p0, (L, i, a) => M.draw(L, w, colors, i, Q, a), p1);
+  // Band b's tiles along seg with unit U px, centred on s = mid, from a to z, as drawn: [{ s, L, i }]. i counts from the
+  // element On puts on the middle, mod 4, so whatever alternates over 2 or 4 tiles mirrors about the middle.
+  function bandTiles(b, w, U, mid, a, z) {
+    const q = tilesPer(b), off = b.shift === 'between' ? q / 2 : 0, fo = Math.floor(off);
+    return tileGrid(a, z, mid, drawnSpace(b, U, w) * U / q, off).map(x => ({ s: x.s, L: x.L, i: (((x.k + fo) % 4) + 4) % 4 }));
+  }
+  // Tiles along seg. Links (under) go down first in their own pass, so no shape is ever crossed by its neighbour's links.
+  function drawTiles(seg, tiles, M, w, colors, Q) {
+    const wk = walker(seg), each = fn => tiles.map(x => { const [px, py, a] = wk.at(x.s); return `<g transform="translate(${f(px)} ${f(py)}) rotate(${f(a)})">${fn(x, a)}</g>`; }).join('');
+    return (M.under ? each(x => M.under(x.L, w, colors, x.i, Q)) : '') + each((x, a) => M.draw(x.L, w, colors, x.i, Q, a));
+  }
+  // The common unit for a border: per side at the border's midline (see sideUnits)
+  function borderUnits(spec, shape, W, H, u, width = 1) {
+    const m0 = SCALE.margin * u, B = m0 + spec.bands.reduce((a, b) => a + b.w * u * width, 0);
+    return sideUnits(shape, W, H, (m0 + B) / 2, SCALE.unit * u * width);
   }
   // blocks: true for all four corners, or [bottom-left, top-left, top-right, bottom-right].
-  // cuts: per side, [s0, s1] gaps round pieces; each run between them holds a whole number of tiles.
-  function motifRing(shape, W, H, c, w, b, colors, blocks, Q, cuts = [[], [], [], []]) {
-    const segs = sides(shape, W, H, c), sy = segs[1][0][1];
-    const M = tileOf(b), tile = M.tile * w * (b.el === 'dots' || b.el === 'beads' ? 1.6 - 1.2 * b.density : 1); // density spaces dots and beads
-    const tiles = (pts, p0, p1) => runTiles(pts, M, tile, p0, p1, w, colors, Q);
+  // cuts: per side, [s0, s1] gaps round pieces; tiles they touch are left out and the rest stay on the grid.
+  // units: from borderUnits. On an arched top every band holds the same number of units, so they line up by angle.
+  function motifRing(shape, W, H, c, w, b, colors, blocks, Q, cuts = [[], [], [], []], units = sideUnits(shape, W, H, c, SCALE.unit * w / b.w)) {
+    const segs = sides(shape, W, H, c), sy = segs[1][0][1], M = tileOf(b);
     let o = segs.map((seg, k) => {
-      if (!cuts[k].length) return tiles(seg, w / 2, w / 2);
-      const len = walker(seg).len;
-      return runsOf(len, cuts[k]).map(([a, z]) => tiles(subPath(seg, a, z), a <= 1e-6 ? w / 2 : 0, z >= len - 1e-6 ? w / 2 : 0)).join('');
+      const len = walker(seg).len, U = units[k].unit * (k === 1 && shape !== 'square' ? len / units[k].len : 1);
+      const tiles = bandTiles(b, w, U, nearestS(seg, units[k].at), w / 2, len - w / 2).filter(x => !cuts[k].some(([c0, c1]) => x.s + x.L / 2 > c0 && x.s - x.L / 2 < c1));
+      return drawTiles(seg, tiles, M, w, colors, Q);
     }).join('');
     const which = Array.isArray(blocks) ? blocks : [blocks, blocks, blocks, blocks];
     for (const [k, [x, y]] of [[c, H - c], [c, sy], [W - c, sy], [W - c, H - c]].entries()) {
@@ -1132,7 +1133,7 @@
     let d = m0, s = '';
     const rules = [];
     // pieces set to "stop and curl" cut every band they cover, along each band's own centreline
-    const places = piecePlaces(spec, shape, W, H, u, width), cutters = places.filter(p => p.piece.cut === 'stop'), g = SCALE.steps[1] * u;
+    const units = borderUnits(spec, shape, W, H, u, width), places = piecePlaces(spec, shape, W, H, u, width), cutters = places.filter(p => p.piece.cut === 'stop'), g = SCALE.steps[1] * u;
     const cutsFor = (d, w, path) => {
       const out = [[], [], [], []];
       if (!cutters.length) return out;
@@ -1146,7 +1147,7 @@
       const c = colorsOf(pal, b);
       if (b.el === 'rope' || (b.el === 'strands' && (b.strand || STRAND).look === 'rope')) use.rope = true;
       const path = PATH_ELEMENTS.includes(b.el), cuts = cutsFor(d, w, path);
-      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts)}</g>`;
+      s += `<g${S}>${path ? pathBand(b, shape, W, H, d + w / 2, w, c, Q, cuts) : ''}${motifRing(shape, W, H, d + w / 2, w, b, c, blocks, Q, cuts, units)}</g>`;
       rules.push(d);
       d += w;
     }
@@ -1169,8 +1170,8 @@
       const x0 = B, x1 = W - B, y0 = H - B - fb, M = MOTIFS[z.el] || MOTIFS.rosette, w = fb * 0.86, c = colorsOf(pal, z);
       farea = `M${f(x0)},${f(y0)}H${f(x1)}V${f(y0 + fb)}H${f(x0)}Z`;
       s += groundSVG(z, pal, farea, `M${f(x0)},${f(y0 + e)}H${f(x1)}`, `M${f(x0)},${f(y0 + fb - e)}H${f(x1)}`, idp, u, use);
-      const line = [[x0, y0 + fb / 2], [x1, y0 + fb / 2]];
-      s += `<g${S}>${PATH_ELEMENTS.includes(z.el) ? pathOne({ ...BAND, el: z.el, size: 0.7 }, line, w, c, Q) : along(line, M.tile * w, 0, (L, i) => M.draw(L, w, c, i, Q))}</g>`;
+      const line = [[x0, y0 + fb / 2], [x1, y0 + fb / 2]], fz = { el: z.el, w: SCALE.frieze * 0.86, density: 0.5, shift: 'on' }; // on the bottom side's unit
+      s += `<g${S}>${PATH_ELEMENTS.includes(z.el) ? pathOne({ ...BAND, el: z.el, size: 0.7 }, line, w, c, Q) : drawTiles(line, bandTiles(fz, w, units[3].unit, nearestS(line, units[3].at), 0, x1 - x0), M, w, c, Q)}</g>`;
       if (z.el === 'rope') use.rope = true;
       s += `<path d="M${f(x0)},${f(y0)}H${f(x1)}" stroke="${rc}" stroke-width="${f(rw)}"/>`;
     }
@@ -1219,14 +1220,15 @@
       w, draw: (x, y, h) => {
         const area = `M${f(x)},${f(y)}h${f(w)}v${f(h)}h${f(-w)}Z`, e = 0.0012 * u;
         const g = groundSVG(b, pal, area, `M${f(x + e)},${f(y)}v${f(h)}`, `M${f(x + w - e)},${f(y)}v${f(h)}`, idp, u, use);
-        const M = tileOf(b), o = runTiles([[x + w / 2, y], [x + w / 2, y + h]], M, M.tile * w, w / 2, w / 2, w, c, Q); // a fresh M per divider: each carries its own shape defs
+        const M = tileOf(b), seg = [[x + w / 2, y], [x + w / 2, y + h]]; // a fresh M per divider: each carries its own shape defs
+        const o = drawTiles(seg, bandTiles(b, w, SCALE.unit * u * width, h / 2, w / 2, h - w / 2), M, w, c, Q);
         const defs = fxDefs(fx, u, idp, use);
         return (defs ? `<defs>${defs}</defs>` : '') + g + `<g${fx.shadow > 0 ? ` filter="url(#${idp}-ds)"` : ''}>${o}</g>` + line(x, y, h) + line(x + w, y, h);
       },
     };
   }
 
-  const API = { onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { onGrid, SHIFTS, SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, shapeBand, motifRing, borderUnits, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);

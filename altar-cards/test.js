@@ -163,8 +163,8 @@ const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: [...['rope', 'plait', '
 const t0 = Date.now(); B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5); assert.ok(Date.now() - t0 < 150, 'borderSVG under 150 ms');
 const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg.match(/stroke="#2a2521"/g) || []).length; // capitals are painted too
 assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
-const dots = d => (B.borderSVG(B.cleanSpec({ ...off, bands: [{ ...ds.bands[0], el: 'dots', density: d }] }), pal, 'square', 700, 900, 300).svg.match(/<circle/g) || []).length;
-assert.ok(dots(1) > dots(0.5) && dots(0.5) > dots(0), 'density spaces dots');
+const dots = sp => (B.borderSVG(B.cleanSpec({ ...off, bands: [{ ...ds.bands[0], el: 'dots', space: sp }] }), pal, 'square', 700, 900, 300).svg.match(/<circle/g) || []).length;
+assert.ok(dots(0.5) > dots(1) && dots(1) > dots(2), 'spacing spaces dots');
 // bands can't add up to more than the card can hold: total width is capped, and cleaning stays idempotent
 const wide = B.cleanSpec({ ...ds, bands: Array(6).fill({ ...ds.bands[0], w: 0.09 }) });
 assert.ok(wide.bands.reduce((a, b) => a + b.w, 0) <= 0.2 + 1e-9, 'band widths capped');
@@ -297,9 +297,9 @@ assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field un
 // ---------- symmetry part 1: shapes and pieces ----------
 // Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work and re-recorded for the rhythm work (spec v2,
 // tiles on the common unit). Bands-only output must not change by accident.
-const GOLD_BANDS = [["b:gilt-plait","square",240149573],["b:gilt-plait","round",165573195],["b:rope-swag","square",208607564],["b:rope-swag","round",1572459589],["b:scrolling-vine","square",4216020561],["b:scrolling-vine","round",963282344],["b:simple-rule","square",1973105776],["b:simple-rule","round",808485045],["g:0","square",3830639424],["g:0","round",2522420626],["g:1","square",3415440274],["g:1","round",1928716047],["g:2","square",404254837],["g:2","round",3969413279],["g:3","square",2843547706],["g:3","round",2496318091],["g:4","square",707719810],["g:4","round",3215544223],["g:5","square",1918290980],["g:5","round",1968416003]];
+const GOLD_BANDS = [["b:gilt-plait","square",4089338965],["b:gilt-plait","round",384606311],["b:rope-swag","square",3774380604],["b:rope-swag","round",2953722587],["b:scrolling-vine","square",73150105],["b:scrolling-vine","round",1460205758],["b:simple-rule","square",3032812250],["b:simple-rule","round",620689119],["g:0","square",1671299796],["g:0","round",3880042919],["g:1","square",3746580536],["g:1","round",2810355808],["g:2","square",2031006747],["g:2","round",927772449],["g:3","square",1915096938],["g:3","round",1246932823],["g:4","square",2702029906],["g:4","round",3565471190],["g:5","square",3742163555],["g:5","round",1540515845]];
 // GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same.
-const GOLD_PIECES = [["B:rope-swag","square",3330030880],["B:rope-swag","round",2236925565],["B:scrolling-vine","square",4246483711],["B:scrolling-vine","round",1689855763],["P","square",229279648],["P","round",8865651]];
+const GOLD_PIECES = [["B:rope-swag","square",850897554],["B:rope-swag","round",2927339698],["B:scrolling-vine","square",3119571239],["B:scrolling-vine","round",2026045119],["P","square",2785451890],["P","round",2064373828]];
 const goldSpec = name => {
   const [k, v] = name.split(':');
   if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
@@ -479,35 +479,24 @@ assert.strictEqual(B.cleanSpec({ ...ds, frieze: { el: 'shapes', bg: 3, fg: 1, fg
 // shapes bands draw: direction, odd runs, divider, speed
 assert.deepStrictEqual(['text', 'out', 'upright'].map(t => B.shapeTurn(t, -90, 0)), [0, 180, 90]);
 assert.deepStrictEqual([0, 1, 2, 3].map(k => B.shapeTurn('alt', 0, k)), [0, 180, 0, 180]);
-for (const len of [100, 130, 190, 260, 333]) { const n = B.fitCount(len, 30, 2, 1); assert.ok(n % 2 === 1 && Math.abs(len / 30 - n) <= 1, 'odd and nearest'); }
-for (const len of [100, 130, 190, 260, 333]) { const n = B.fitCount(len, 30, 4, 1); assert.ok(n % 4 === 1 && Math.abs(len / 30 - n) <= 2, 'n = 1 mod 4 and nearest'); }
-assert.strictEqual(B.fitCount(120, 30), 4);
-assert.strictEqual(B.fitCount(5, 30, 2, 1), 1);
-assert.strictEqual(B.fitCount(90, 30, 4, 1), 1, 'a tie goes to the smaller count, so shapes never crowd');
 const shp = (o = {}) => B.cleanSpec({ ...ds, corner: 'block', bands: [{ ...ds.bands[0], el: 'shapes', w: 0.05, ...o }] });
 const pairs = shp({ shape2: { kind: 'circle', size: 0.4, level: 1, turn: 'text' } });
 assert.ok(B.borderSVG(pairs, pal, 'square', 700, 900, 300).svg.length > B.borderSVG(shp({ el: 'plain' }), pal, 'square', 700, 900, 300).svg.length, 'shapes draw');
-// both ends of a side match: anything that alternates (a second shape, every other turned, a zigzag) gets an odd count of occurrences
+// anything that alternates (a second shape, every other turned, a zigzag) repeats over 2 or 4 tiles
 const fleurOf = (turn = 'text') => ({ kind: 'fleur', size: 0.9, level: 1, turn });
-const fitOf = o => B.shapeBand(shp(o).bands[0]).fit;
-assert.deepStrictEqual(fitOf({}), [1, 0]);
-assert.deepStrictEqual(fitOf({ shape: fleurOf('alt') }), [2, 1]);
-assert.deepStrictEqual(fitOf({ links: 'zigzag' }), [2, 1]);
-assert.deepStrictEqual(fitOf({ shape2: fleurOf() }), [2, 1]);
-assert.deepStrictEqual(fitOf({ shape: fleurOf('alt'), shape2: fleurOf() }), [4, 1]);
-assert.deepStrictEqual(fitOf({ shape2: fleurOf('alt') }), [4, 3]);
-assert.deepStrictEqual(fitOf({ shape: { ...B.SHAPE_BANDS[0].band.shape, turn: 'alt' } }), [1, 0], 'a circle never turns');
+const tpOf = o => B.tilesPer(shp(o).bands[0]);
+assert.deepStrictEqual([{}, { shape: fleurOf('alt') }, { links: 'zigzag' }, { shape2: fleurOf() }, { shape: fleurOf('alt'), shape2: fleurOf() }, { shape2: fleurOf('alt') }].map(tpOf), [1, 2, 2, 2, 4, 4]);
+assert.strictEqual(tpOf({ shape: { ...B.SHAPE_BANDS[0].band.shape, turn: 'alt' } }), 1, 'a circle never turns');
 // one side at a time, through a stub painter that draws each shape as one <s/>
 const Qs = { cx: { idp: 't' }, paint: () => '<s/>', strand: () => '' }, allCut = [[-1, 1e4]];
-const sideOf = (b, cuts) => B.motifRing('square', 700, 900, 20, 16, b, { fg: 'a', fg2: 'b', link: 'c' }, false, Qs, cuts);
+const sideOf = (b, cuts) => B.motifRing('square', 700, 900, 20, 16, b, { fg: 'a', fg2: 'b', link: 'c' }, false, Qs, cuts, B.sideUnits('square', 700, 900, 20, 14.4));
 const tilesIn = cuts => (sideOf(pairs.bands[0], cuts).match(/<use /g) || []).length;
-assert.strictEqual(tilesIn([[], allCut, allCut, allCut]) % 2, 1, 'one run: odd');
-assert.strictEqual(tilesIn([[[-1, 320]], allCut, allCut, allCut]) % 2, 1, 'the run after a cut: odd');
-assert.strictEqual(tilesIn([[[300, 1e4]], allCut, allCut, allCut]) % 2, 1, 'the run before a cut: odd');
-for (const o of [{ shape: fleurOf('alt') }, { shape: fleurOf('alt'), shape2: fleurOf() }]) for (const k of [0, 1, 2, 3]) {
-  const cuts = [0, 1, 2, 3].map(j => (j === k ? [] : allCut)), svg = sideOf(shp(o).bands[0], cuts);
-  const firsts = (svg.match(/<use /g) || []).length - (o.shape2 ? (svg.match(/<use /g) || []).length >> 1 : 0), turned = (svg.match(/"rotate\(180\)/g) || []).length; // the shape's own turn, not the bottom side's
-  assert.ok(firsts % 2 === 1 && turned === (firsts - 1) / 2, 'every other turned starts and ends unturned on side ' + k);
+assert.strictEqual(tilesIn([[], allCut, allCut, allCut]) % 2, 1, 'one run, centred on a tile: odd');
+// the tiles along a side, each as its shape and turn (defs stripped), read the same from either end
+const tileSeq = svg => svg.split('<g transform="translate(').slice(1).map(t => t.replace(/^[^>]*>/, '').replace(/<defs>.*?<\/defs>/g, ''));
+for (const o of [{ shape: fleurOf('alt') }, { shape: fleurOf('alt'), shape2: fleurOf() }]) for (const sh of ['on', 'between']) for (const k of [0, 1, 2, 3]) {
+  const cuts = [0, 1, 2, 3].map(j => (j === k ? [] : allCut)), seq = tileSeq(sideOf({ ...shp(o).bands[0], shift: sh }, cuts));
+  assert.ok(seq.length > 3 && seq.join('|') === [...seq].reverse().join('|') && new Set(seq).size > 1, `every other turned, mirrored about the middle: ${sh}, side ${k}`);
 }
 // each shape's markup is drawn once and reused, so a band of tiny detailed shapes stays light
 const tiny = B.cleanSpec({ ...ds, bands: [{ ...ds.bands[0], el: 'shapes', w: 0.012, shape: { kind: 'circle', size: 0.3, level: 3, turn: 'text' }, links: 'diagonal', density: 1 }] });
@@ -710,4 +699,40 @@ assert.deepStrictEqual([kept.bands[0].space, kept.bands[0].shift], [3, 'between'
 const noGrid = B.cleanSpec({ ...B.defaultSpec(), bands: ['plain', 'rope', 'strands'].map(el => ({ ...B.defaultSpec().bands[0], el, space: 1, shift: 'on' })) });
 assert.ok(noGrid.bands.every(b => !('space' in b) && !('shift' in b)), 'plain and path bands stay as today');
 assert.ok(B.BUILTIN.every(e => e.spec.bands.every(b => !B.onGrid(b) || (B.SPACES.includes(b.space) && ['on', 'between'].includes(b.shift)))));
+// every tile on every band sits on the quarter-unit grid through the middle of each side, at either Width
+const centres = (svg, rot) => [...svg.matchAll(new RegExp(`translate\\(([-\\d.]+) ([-\\d.]+)\\) rotate\\(${rot}\\)`, 'g'))].map(m => [+m[1], +m[2]]);
+for (const width of [1, 1.5]) for (const full of [B.cleanSpec(B.defaultSpec()), ...B.BUILTIN.map(e => e.spec)]) {
+  const spec = { ...full, bands: full.bands.filter(B.onGrid) }; // rope bars and vine leaves carry their own rotate()
+  const U = B.borderUnits(spec, 'square', 700, 900, 300, width)[1].unit, svg = B.borderSVG(spec, pal, 'square', 700, 900, 300, width).svg;
+  const xs = centres(svg, 0).filter(([x]) => Math.abs(x - 350) <= 150);
+  assert.ok(xs.length > 3);
+  for (const [x] of xs) {
+    const q = (x - 350) / (U / 4);
+    assert.ok(Math.abs(q - Math.round(q)) * U / 4 <= 1, `on the grid within 1 px at width ${width}`);
+  }
+}
+// each side is symmetric about its middle, On and Between, also for alternating shapes
+const Qr = { cx: { idp: 'r' }, paint: () => '<s/>', strand: () => '' }, uS = B.sideUnits('square', 700, 900, 20, 14.4);
+const ringX = (b, cuts = [[], [], [], []]) => centres(B.motifRing('square', 700, 900, 20, 16, b, { fg: 'a', fg2: 'b', link: 'c' }, false, Qr, cuts, uS), 0).map(([x]) => x).sort((p, q) => p - q);
+const dotsB = shift => ({ ...B.cleanSpec(B.defaultSpec()).bands[0], space: 1, shift });
+for (const b of [dotsB('on'), dotsB('between'), { ...B.cleanSpec(shp({ shape: fleurOf('alt'), shape2: fleurOf() })).bands[0], shift: 'between' }]) {
+  const xs = ringX(b);
+  assert.ok(xs.length > 3 && xs.every((x, i) => Math.abs(x + xs[xs.length - 1 - i] - 700) < 0.02), 'symmetric about the middle: ' + b.shift);
+}
+assert.ok(ringX(dotsB('on')).some(x => Math.abs(x - 350) < 0.02) && !ringX(dotsB('between')).some(x => Math.abs(x - 350) < 0.02), 'On sits on the middle, Between beside it');
+assert.ok(ringX(dotsB('between')).some(x => Math.abs(x - 350 - uS[1].unit / 2) < 0.02), 'Between moves half the spacing');
+// a piece's cut leaves the other tiles where they were
+const cutX = ringX(dotsB('on'), [[], [[200, 300]], [], []]), wholeX = ringX(dotsB('on'));
+assert.ok(cutX.length < wholeX.length && cutX.every(x => wholeX.some(y => Math.abs(x - y) < 0.02)), 'bands keep the grid through a piece');
+// a band with no space (switched from a path element in the designer) draws at its natural spacing
+const bareB = { ...dotsB('on') }; delete bareB.space;
+assert.deepStrictEqual(ringX(bareB), ringX({ ...bareB, space: B.naturalSpace(bareB) }));
+// arched tops line up by angle: two bands at the same spacing put their tiles on the same spokes
+const archSp = B.cleanSpec({ ...B.defaultSpec(), corner: 'none', bands: [B.SCALE.bands[2], B.SCALE.bands[4]].map(w => ({ ...B.defaultSpec().bands[0], el: 'dots', w, space: 1, shift: 'on' })) });
+const spokes = [...B.borderSVG(archSp, pal, 'round', 700, 900, 300).svg.matchAll(/translate\(([-\d.]+) ([-\d.]+)\) rotate/g)].map(m => [+m[1], +m[2]])
+  .filter(([, y]) => y < 340).map(([x, y]) => [Math.hypot(x - 350, y - 350), Math.atan2(y - 350, x - 350) * 180 / Math.PI]).filter(([, a]) => a > -150 && a < -30);
+const rMax = Math.max(...spokes.map(([r]) => r)), rMin = Math.min(...spokes.map(([r]) => r));
+const outerA = spokes.filter(([r]) => r > rMax - 5).map(([, a]) => a), innerA = spokes.filter(([r]) => r < rMin + 5).map(([, a]) => a);
+assert.ok(outerA.length > 3 && outerA.every(a => innerA.some(b => Math.abs(a - b) < 0.5)), 'same spokes on a round arch');
+for (const shape of ['pointed', 'segmental']) assert.ok(B.borderSVG(archSp, pal, shape, 700, 900, 300).svg.length > 0);
 console.log('ok');
