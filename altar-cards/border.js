@@ -47,7 +47,7 @@
     const o = obj(raw) || {};
     return { n: [1, 2, 3, 4].includes(o.n) ? o.n : STRAND.n, wave: num(o.wave, 0.1, 1, STRAND.wave), cross: num(o.cross, 1, 8, STRAND.cross), lobe: num(o.lobe, 0, 1, STRAND.lobe), loop: num(o.loop, 0, 2, STRAND.loop), look: one(o.look, STRAND_LOOKS, STRAND.look) };
   };
-  const cleanStrand = raw => clampStrand(raw, 0), STRAND_MEMO = new Map();
+  const cleanStrand = rangeStrand, STRAND_MEMO = new Map(); // kept as set: only drawing applies the limits
   function cleanBand(raw) {
     const b = obj(raw);
     if (!b || !ELEMENTS.includes(b.el)) return band();

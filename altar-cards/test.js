@@ -527,8 +527,8 @@ const stb = o => B.cleanSpec({ ...ds, corner: 'none', bands: [{ ...ds.bands[0], 
 assert.ok(B.PATH_ELEMENTS.includes('strands'));
 assert.deepStrictEqual(stb().bands[0].strand, { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' });
 const sjk = stb({ strand: { n: 9.5, wave: 'x', cross: -2, lobe: 'x', loop: -1, look: 'chain' }, curve: 'swag' });
-assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 1, lobe: 0, loop: 0, look: 'smooth' }); // already within the limits, so Task 3's clamp leaves it
-assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.35, cross: 2.5, lobe: 0.05, loop: 0, look: 'rope' }); // ranges, then the limits
+assert.deepStrictEqual(sjk.bands[0].strand, { n: 2, wave: 0.7, cross: 1, lobe: 0, loop: 0, look: 'smooth' });
+assert.deepStrictEqual(stb({ strand: { n: 4, wave: 0.05, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' } }).bands[0].strand, { n: 4, wave: 0.1, cross: 2.5, lobe: 0.3, loop: 1.6, look: 'rope' }); // ranges only: the limits are for drawing
 assert.strictEqual(stb({ strand: { n: 1, wave: 0.05, cross: 2, lobe: 0, loop: 0, look: 'smooth' } }).bands[0].strand.wave, 0.1, 'wave cleans up to 0.1');
 assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sjk))), sjk);
@@ -583,9 +583,10 @@ for (let k = 0; k < 25; k++) {
   assert.deepStrictEqual(B.clampStrand(t, kr), t, 'clamping is idempotent');
   if (!kr) alt(t);
 }
-// cleaning applies the limits; drawing applies them too, so a slider dragged past a limit draws the limit
+// cleaning keeps a value past the limits as set; drawing applies them, so a slider dragged past a limit draws the limit
 const og = { ...TW, wave: 0.8, cross: 3, lobe: 1 };
-assert.deepStrictEqual(stb({ strand: og }).bands[0].strand, B.clampStrand(og));
+assert.deepStrictEqual(stb({ strand: og }).bands[0].strand, og, 'lobe 1 survives cleaning');
+assert.notDeepStrictEqual(B.clampStrand(og), og);
 const cc = { fg: '#3d7a56', fg2: '#dc7444', paper: '#ffffff', gold: '#c4963e', ink: '#2a2521' };
 assert.strictEqual(B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', og), B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', B.clampStrand(og, Math.round(0.005 * 300 / 20 * 20) / 20)));
 // the narrowest band with full outlines: inside the band, and within the limits for its outline
@@ -613,6 +614,7 @@ assert.strictEqual(B.STRAND_BANDS.length, 7);
 assert.strictEqual(new Set(B.STRAND_BANDS.map(p => p.id)).size, 7);
 for (const p of B.STRAND_BANDS) {
   assert.deepStrictEqual(stb({ strand: p.strand }).bands[0].strand, p.strand, p.id + ' is clean');
+  assert.deepStrictEqual(B.clampStrand(p.strand), p.strand, p.id + ' is within the limits');
   alt(p.strand);
 }
 assert.ok(B.STRAND_BANDS.find(p => p.id === 'loops').strand.loop > 1, 'Loops really loops');
