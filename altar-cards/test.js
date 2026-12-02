@@ -667,4 +667,26 @@ for (const p of B.STRAND_BANDS) {
 }
 assert.ok(B.STRAND_BANDS.find(p => p.id === 'loops').strand.loop > 1, 'Loops really loops');
 assert.ok(B.STRAND_BANDS.find(p => p.id === 'ogee').strand.lobe >= 0.15, 'Ogee twist is really lobed');
+// rhythm core: spacings snap on a log scale, tiles sit on the grid from the middle and ease into the ends
+assert.deepStrictEqual([0, 0.3, 0.65, 0.75, 1.2, 2.4, 100].map(B.snapSpace), [0.25, 0.25, 0.5, 1, 1, 2, 4]);
+assert.strictEqual(B.SCALE.unit, B.SCALE.steps[4]);
+const g0 = B.tileGrid(0, 100, 50, 10, 0.5); // fits exactly: no ease
+assert.deepStrictEqual(g0.map(x => +x.s.toFixed(6)), [5, 15, 25, 35, 45, 55, 65, 75, 85, 95]);
+assert.ok(g0.every(x => Math.abs(x.L - 10) < 1e-9));
+const g1 = B.tileGrid(0, 103, 51.5, 10, 0);
+assert.strictEqual(g1.length, 11);
+assert.ok(Math.abs(g1[0].s - g1[0].L / 2) < 1e-9 && Math.abs(g1[10].s + g1[10].L / 2 - 103) < 1e-9, 'whole tiles end at the run ends');
+assert.ok(g1.every(x => x.L >= 7.5 - 1e-9 && x.L <= 12.5 + 1e-9), 'the ease stays within a quarter');
+assert.ok(g1.filter(x => Math.abs(x.s - 51.5) <= 25).every(x => Math.abs(x.L - 10) < 1e-9 && Math.abs((x.s - 51.5) / 10 - x.k) < 1e-9), 'on the grid away from the ends');
+assert.ok(g1.every((x, i) => Math.abs(x.s + g1[10 - i].s - 103) < 1e-9 && x.k === -g1[10 - i].k), 'symmetric about the middle');
+const g2 = B.tileGrid(0, 25, 12.5, 10, 0); // a short run fills evenly
+assert.ok(g2.length >= 2 && Math.abs(g2.reduce((a, x) => a + x.L, 0) - 25) < 1e-9 && g2.every(x => isFinite(x.s)));
+assert.deepStrictEqual(B.tileGrid(0, 4, 2, 10, 0), []);
+const su = B.sideUnits('square', 700, 900, 20, 14.4);
+assert.ok(Math.abs(su[1].len - 660) < 1e-6 && Math.abs(su[1].unit - 660 / 46) < 1e-9 && Math.abs(su[1].at[0] - 350) < 1e-6);
+// a pattern never overlaps itself: a wide band steps up from a spacing too close for it
+const wideDots = { el: 'dots', w: B.SCALE.bands[6], space: 0.25, density: 0.5 }, Uq = 0.048 * 300, wq = wideDots.w * 300;
+assert.ok(B.drawnSpace(wideDots, Uq, wq) * Uq / B.tilesPer(wideDots) >= B.minTile(wideDots) * wq && B.drawnSpace(wideDots, Uq, wq) > 0.25);
+assert.strictEqual(B.drawnSpace({ ...wideDots, w: B.SCALE.bands[0], space: 1 }, Uq, B.SCALE.bands[0] * 300), 1);
+assert.deepStrictEqual(['dots', 'florets', 'checker'].map(el => B.tilesPer({ el })), [1, 2, 2]);
 console.log('ok');

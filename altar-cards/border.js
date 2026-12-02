@@ -19,6 +19,7 @@
     bands: STEPS.map(s => Math.min(s, 0.09)),       // band widths: s0…s6, s6 capped at 0.09
     margin: STEPS[3], inset: STEPS[4], gutter: STEPS[5], frieze: STEPS[5],
     rule: STEPS[2], gap: STEPS[3], divider: [STEPS[2], STEPS[3]],
+    unit: STEPS[4],                                 // the common unit patterns are spaced on
   });
   const W = SCALE.bands;
   const snap = w => W.reduce((a, s) => (Math.abs(s - w) < Math.abs(a - w) ? s : a));
@@ -598,6 +599,55 @@
     if (a < len) out.push([a, len]);
     return out.filter(([x, y]) => y - x > 1e-6);
   }
+  // ---------- Rhythm: one unit per border; whole tiles from each side's middle, easing into the corners ----------
+  // Spacing: units between two identical elements. Every value lands on a quarter-unit grid.
+  const SPACES = [0.25, 0.5, 1, 1.5, 2, 3, 4];
+  const snapSpace = x => SPACES.reduce((a, v) => (Math.abs(Math.log(v / x)) < Math.abs(Math.log(a / x)) ? v : a));
+  const rnd = x => Math.sign(x) * Math.round(Math.abs(x)); // half away from zero, so both ends of a side match
+  const alt = s => s && SHAPES[s.kind].turns && s.turn === 'alt';
+  // Tiles in one repeat: whatever alternates (a second shape, every other turned, a zigzag, two colours) repeats over 2 or 4
+  function tilesPer(b) {
+    if (b.el !== 'shapes') return (MOTIFS[b.el] || MOTIFS.plain).q || 1;
+    return b.shape2 ? (alt(b.shape) || alt(b.shape2) ? 4 : 2) : alt(b.shape) || b.links === 'zigzag' ? 2 : 1;
+  }
+  const maxSize = b => Math.max(...[b.shape, b.shape2].filter(Boolean).map(s => s.size));
+  // A tile's length as drawn before the common unit, and the shortest it may be, both in band widths
+  function naturalTile(b) {
+    if (b.el === 'shapes') return 2 * 0.45 * maxSize(b) * (2.2 - 1.05 * b.density);
+    const t = (MOTIFS[b.el] || MOTIFS.plain).tile;
+    return b.el === 'dots' || b.el === 'beads' ? t * (1.6 - 1.2 * b.density) : t;
+  }
+  const minTile = b => (b.el === 'shapes' ? 0.99 * maxSize(b) : (MOTIFS[b.el] || MOTIFS.plain).min);
+  const naturalSpace = b => snapSpace(naturalTile(b) * b.w * tilesPer(b) / SCALE.unit);
+  // The spacing a band draws at with unit U px and width wPx: its own, stepped wider until its tiles don't overlap
+  function drawnSpace(b, U, wPx) {
+    let i = SPACES.indexOf(b.space ?? naturalSpace(b));
+    if (i < 0) i = SPACES.indexOf(naturalSpace(b));
+    while (i < SPACES.length - 1 && SPACES[i] * U / tilesPer(b) < minTile(b) * wPx) i++;
+    return SPACES[i];
+  }
+  // Per side at inset cRef: its length, its unit (p stretched so a whole number fit) and its middle point
+  const sideUnits = (shape, W, H, cRef, p) => sides(shape, W, H, cRef).map(seg => {
+    const wk = walker(seg), len = wk.len, [x, y] = wk.at(len / 2);
+    return { unit: len / Math.max(1, rnd(len / p)), len, at: [x, y] };
+  });
+  // Whole tiles of length t on [a, b], tile k centred where psi = k, psi = (s - mid) / t - off. On the grid through the
+  // middle; over the last 2t at each end psi eases (by at most half a tile, so lengths stay within a quarter) so tile
+  // edges land exactly on a and b. A run under 4t is shared out evenly instead. Returns [{ s, L, k }].
+  function tileGrid(a, b, mid, t, off) {
+    const raw = s => (s - mid) / t - off;
+    if (b - a < t / 2) return [];
+    if (b - a < 4 * t) {
+      const n = Math.max(1, Math.round((b - a) / t)), L = (b - a) / n;
+      return Array.from({ length: n }, (_, j) => { const s = a + (j + 0.5) * L; return { s, L, k: rnd(raw(s)) }; });
+    }
+    const Z = 2 * t, A = rnd(raw(a) - 0.5) + 0.5, Bk = rnd(raw(b) - 0.5) + 0.5;
+    const xs = [a, a + Z, b - Z, b], ps = [A, raw(a + Z), raw(b - Z), Bk]; // psi is linear between these knots
+    const inv = v => { let j = 0; while (j < 2 && v > ps[j + 1]) j++; return xs[j] + (v - ps[j]) * (xs[j + 1] - xs[j]) / (ps[j + 1] - ps[j]); };
+    const out = [];
+    for (let k = A + 0.5; k < Bk; k++) { const s0 = inv(k - 0.5), s1 = inv(k + 0.5); out.push({ s: inv(k), L: s1 - s0, k: Math.round(k) }); }
+    return out;
+  }
   // A curl where a band stops at a piece: from the collar p, heading dir (unit, towards the piece), a short bend out to
   // side (+1/-1) and then a logarithmic spiral turning further out. Sized by the band width w, inside the band.
   function voluteGeom(p, dir, side, w) {
@@ -791,14 +841,14 @@
   const P = (L, w) => (u, v) => `${f(-L / 2 + u * L)},${f(-w / 2 + v * w)}`;
   const shine = { shine: true };
   const MOTIFS = {
-    plain: { tile: 1, draw: () => '' },
-    dots: { tile: 0.9, draw: (L, w, c, i, Q) => Q.paint(a => `<circle r="${f(w * 0.2)}" ${a}/>`, c.fg, shine) },
-    beads: { tile: 1.3, draw: (L, w, c, i, Q) => Q.paint(a => `<ellipse rx="${f(L * 0.3)}" ry="${f(w * 0.26)}" ${a}/>`, c.fg, shine) + Q.paint(a => `<circle cx="${f(L / 2)}" r="${f(w * 0.09)}" ${a}/>`, c.fg2) },
-    florets: { tile: 1.1, draw: (L, w, c, i, Q) => {
+    plain: { tile: 1, min: 0, draw: () => '' },
+    dots: { tile: 0.9, min: 0.5, draw: (L, w, c, i, Q) => Q.paint(a => `<circle r="${f(w * 0.2)}" ${a}/>`, c.fg, shine) },
+    beads: { tile: 1.3, min: 0.5, draw: (L, w, c, i, Q) => Q.paint(a => `<ellipse rx="${f(L * 0.3)}" ry="${f(w * 0.26)}" ${a}/>`, c.fg, shine) + Q.paint(a => `<circle cx="${f(L / 2)}" r="${f(w * 0.09)}" ${a}/>`, c.fg2) },
+    florets: { tile: 1.1, min: 0.75, q: 2, draw: (L, w, c, i, Q) => {
       const k = i % 2 ? c.fg2 : c.fg, d = w * 0.17;
       return [[d, 0], [-d, 0], [0, d], [0, -d]].map(([x, y]) => Q.paint(a => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(w * 0.14)}" ${a}/>`, k, shine)).join('') + Q.paint(a => `<circle r="${f(w * 0.07)}" ${a}/>`, '#fff');
     } },
-    rosette: { tile: 1.05, draw: (L, w, c, i, Q) => {
+    rosette: { tile: 1.05, min: 0.9, draw: (L, w, c, i, Q) => {
       const R = w * 0.42;
       let s = Q.paint(a => `<circle r="${f(R)}" ${a}/>`, c.fg, shine) + Q.paint(a => `<circle r="${f(R * 0.8)}" ${a}/>`, '#fff');
       for (let k = 0; k < 8; k++) {
@@ -807,27 +857,27 @@
       }
       return s + Q.paint(a => `<circle r="${f(R * 0.18)}" ${a}/>`, c.fg);
     } },
-    meander: { tile: 1, draw: (L, w, c, i, Q) => { const p = P(L, w); return Q.strand(`M${p(0, .84)}L${p(1, .84)}M${p(.8, .84)}L${p(.8, .16)}L${p(.18, .16)}L${p(.18, .62)}L${p(.56, .62)}L${p(.56, .4)}`, c.fg, w * 0.11); } },
-    chevron: { tile: 0.9, draw: (L, w, c, i, Q) => { const p = P(L, w); return Q.strand(`M${p(0, .78)}L${p(.5, .22)}L${p(1, .78)}`, c.fg, w * 0.14) + Q.paint(a => `<circle cy="${f(w * 0.18)}" r="${f(w * 0.08)}" ${a}/>`, c.fg2, shine); } },
-    twist: { tile: 1.7, draw: (L, w, c, i, Q) => {
+    meander: { tile: 1, min: 0.6, draw: (L, w, c, i, Q) => { const p = P(L, w); return Q.strand(`M${p(0, .84)}L${p(1, .84)}M${p(.8, .84)}L${p(.8, .16)}L${p(.18, .16)}L${p(.18, .62)}L${p(.56, .62)}L${p(.56, .4)}`, c.fg, w * 0.11); } },
+    chevron: { tile: 0.9, min: 0.5, draw: (L, w, c, i, Q) => { const p = P(L, w); return Q.strand(`M${p(0, .78)}L${p(.5, .22)}L${p(1, .78)}`, c.fg, w * 0.14) + Q.paint(a => `<circle cy="${f(w * 0.18)}" r="${f(w * 0.08)}" ${a}/>`, c.fg2, shine); } },
+    twist: { tile: 1.7, min: 1, draw: (L, w, c, i, Q) => {
       const p = P(L, w), sw = w * 0.16;
       const a = `M${p(0, .5)}C${p(.2, 0)} ${p(.3, 0)} ${p(.5, .5)}S${p(.8, 1)} ${p(1, .5)}`;
       const b = `M${p(0, .5)}C${p(.2, 1)} ${p(.3, 1)} ${p(.5, .5)}S${p(.8, 0)} ${p(1, .5)}`;
       return Q.strand(b, c.fg2, sw) + Q.strand(a, c.fg, sw) + Q.paint(t => `<circle cx="${f(-L / 4)}" r="${f(w * 0.08)}" ${t}/>`, c.fg, shine) + Q.paint(t => `<circle cx="${f(L / 4)}" r="${f(w * 0.08)}" ${t}/>`, c.fg2, shine);
     } },
-    vine: { tile: 1.8, draw: (L, w, c, i, Q) => {
+    vine: { tile: 1.8, min: 1.2, draw: (L, w, c, i, Q) => {
       const p = P(L, w);
       const leaf = (u, v, rot, k) => { const [x, y] = p(u, v).split(','); return Q.paint(a => `<ellipse cx="${x}" cy="${y}" rx="${f(w * 0.19)}" ry="${f(w * 0.08)}" transform="rotate(${rot} ${x} ${y})" ${a}/>`, k, shine); };
       const berry = (u, v) => { const [x, y] = p(u, v).split(',').map(Number); return [[0, 0], [w * .1, w * .06], [-w * .02, w * .12]].map(([dx, dy]) => Q.paint(a => `<circle cx="${f(x + dx)}" cy="${f(y + dy)}" r="${f(w * 0.06)}" ${a}/>`, c.fg2, shine)).join(''); };
       return Q.strand(`M${p(0, .5)}C${p(.2, .15)} ${p(.3, .15)} ${p(.5, .5)}S${p(.8, .85)} ${p(1, .5)}`, c.fg, w * 0.08) +
         leaf(.2, .3, -35, c.fg) + leaf(.34, .24, 30, c.fg) + leaf(.7, .7, -35, c.fg) + leaf(.84, .76, 30, c.fg) + berry(.12, .62) + berry(.6, .3);
     } },
-    laurel: { tile: 1, draw: (L, w, c, i, Q) => {
+    laurel: { tile: 1, min: 0.6, draw: (L, w, c, i, Q) => {
       const leaf = s => Q.paint(a => `<ellipse cx="${f(-L * .05)}" cy="${f(s * w * .17)}" rx="${f(L * .32)}" ry="${f(w * .13)}" transform="rotate(${s * 22} ${f(-L * .05)} ${f(s * w * .17)})" ${a}/>`, c.fg, shine);
       return Q.strand(`M${f(-L / 2)},0H${f(L / 2)}`, c.fg, w * 0.06) + leaf(-1) + leaf(1) + Q.paint(a => `<circle cx="${f(L * .38)}" r="${f(w * .07)}" ${a}/>`, c.fg2, shine);
     } },
-    checker: { tile: 0.5, draw: (L, w, c, i, Q) => Q.paint(a => `<rect x="${f(-L / 2)}" y="${f(i % 2 ? 0 : -w / 2)}" width="${f(L + 0.4)}" height="${f(w / 2)}" ${a}/>`, c.fg) },
-    scallop: { tile: 0.9, draw: (L, w, c, i, Q) => Q.paint(a => `<path d="M${f(-L / 2)},${f(w * .32)}A${f(L / 2)},${f(w * .62)} 0 0 1 ${f(L / 2)},${f(w * .32)}Z" ${a}/>`, c.fg) + Q.paint(a => `<circle cy="${f(w * .12)}" r="${f(w * .08)}" ${a}/>`, c.fg2 === c.fg ? '#fff' : c.fg2, shine) },
+    checker: { tile: 0.5, min: 0.25, q: 2, draw: (L, w, c, i, Q) => Q.paint(a => `<rect x="${f(-L / 2)}" y="${f(i % 2 ? 0 : -w / 2)}" width="${f(L + 0.4)}" height="${f(w / 2)}" ${a}/>`, c.fg) },
+    scallop: { tile: 0.9, min: 0.4, draw: (L, w, c, i, Q) => Q.paint(a => `<path d="M${f(-L / 2)},${f(w * .32)}A${f(L / 2)},${f(w * .62)} 0 0 1 ${f(L / 2)},${f(w * .32)}Z" ${a}/>`, c.fg) + Q.paint(a => `<circle cy="${f(w * .12)}" r="${f(w * .08)}" ${a}/>`, c.fg2 === c.fg ? '#fff' : c.fg2, shine) },
   };
 
   // ---------- Shapes bands: library shapes along the band, one per tile, alternating with an optional second ----------
@@ -1162,7 +1212,7 @@
     };
   }
 
-  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { SPACES, snapSpace, tilesPer, naturalTile, minTile, naturalSpace, drawnSpace, sideUnits, tileGrid, STRAND, STRAND_LOOKS, SHAPE_BANDS, STRAND_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandFault0, strandCheck, clampStrand, strandReach, strandLayout, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
