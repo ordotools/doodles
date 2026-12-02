@@ -419,7 +419,7 @@
       }
       return { pieces, pi, ci };
     });
-    // each piece resampled once every 1.5 or less of arc (as plaitSVG's seg samples s) and written out once, so a piece
+    // each piece resampled once every 0.04·w or less of arc (0.5 to 1.5) and written out once, so a piece
     // redrawn through a crossing lies exactly on the strand beneath it
     const P2 = ([x, y]) => f(x) + ',' + f(y);
     const point = (pc, s) => { // the point at arc length s
@@ -430,7 +430,7 @@
       return [x0 + (x1 - x0) * r, y0 + (y1 - y0) * r];
     };
     for (const st of strands) for (const pc of st.pieces) {
-      const L = pc.cum[pc.cum.length - 1], n = Math.max(2, Math.ceil(L / 1.5));
+      const L = pc.cum[pc.cum.length - 1], n = Math.max(2, Math.ceil(L / Math.max(0.5, Math.min(1.5, 0.04 * w))));
       pc.len = L; pc.step = L / n; pc.grid = [];
       if (t.look !== 'rope') for (let k = 0; k <= n; k++) pc.grid.push(P2(point(pc, L * k / n))); // rope draws its own pieces
     }
@@ -609,7 +609,9 @@
     let s = '', ends = '';
     for (const [a, z] of runs) {
       const pts = all.slice(Math.round(a / len * N), Math.round(z / len * N) + 1);
-      if (pts.length >= 2) s += draw(pts);
+      const run = pts.length >= 2 ? draw(pts) : '';
+      if (!run) continue; // nothing drawn (strands on a run under 0.75·P0): no collar or curls either
+      s += run;
       for (const [at, toward] of [[a, -1], [z, 1]]) {
         if (at <= 1e-6 || at >= len - 1e-6) continue; // a corner end, not a cut
         const i = Math.round(at / len * N), [x, y] = all[i], q0 = all[Math.max(0, i - 1)], q1 = all[Math.min(N, i + 1)], tl = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) || 1;

@@ -567,6 +567,11 @@ alt(FS, 37, 811); alt(LO, 37, 811);
 const sb2 = stb();
 for (const shape of ['square', 'pointed']) assert.ok(B.borderSVG(sb2, pal, shape, 700, 900, 300).svg.length > B.borderSVG(stb({ el: 'plain' }), pal, shape, 700, 900, 300).svg.length, 'strands draw ' + shape);
 B.borderSVG(B.cleanSpec({ ...sb2, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop', pos: 0.9 }] }), pal, 'square', 700, 900, 300); // draws without throwing
+const collars = pos => { // gold collar discs at the band's cut ends, one per drawn run end beside a stop piece
+  const sp = B.cleanSpec({ ...sb2, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop', pos }] });
+  return B.borderSVG(sp, pal, 'square', 700, 900, 300).svg.split(`r="${+(0.25 * sp.bands[0].w * 300).toFixed(2)}" fill="${pal.gold}"`).length - 1;
+};
+assert.ok(collars(0) === 4 && collars(1) === 2 && collars(-1) === 2, 'a run too short to draw strands gets no collar or curls');
 assert.ok(B.busyness(B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'strands', w: 0.03 })) })).some(t => /detailed/.test(t)));
 // limits: no strands side by side, loops stay open, rope never bends tighter than it is thick
 assert.deepStrictEqual(B.clampStrand(TW), TW, 'the twist is fine as it is');
