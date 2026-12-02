@@ -747,6 +747,11 @@ assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(pv))), pv, 'idempot
 const pj = B.cleanSpec({ ...ds, bands: [pb({ el: 'rope', space: 1, shift: 7, pathSpace: 5 }), pb({ el: 'strands', space: 'x', shift: 'between', pathSpace: 6 })] });
 assert.deepStrictEqual(pj.bands.map(b => [b.space, b.shift, b.pathSpace]), [[undefined, 'on', 3], [1.5, 'between', 6]]);
 assert.ok(!('shift' in B.cleanSpec({ ...ds, bands: [pb({ shift: 'on' })] }).bands[0]), 'plain bands carry no shift');
+// the designer's strand presets: a spacing from the pattern's crossings at the band's width, and no stored crossings
+for (const p of B.STRAND_BANDS) for (const w of [B.SCALE.bands[2], B.SCALE.bands[5]]) {
+  const s = B.cleanSpec({ ...ds, bands: [pb({ el: 'strands', w, strand: p.strand, space: B.spaceForCross(w, p.strand.cross) })] }).bands[0];
+  assert.ok(B.SPACES.includes(s.space) && !('cross' in s.strand), p.id);
+}
 assert.strictEqual(B.drawnPath({ el: 'rope', w: 0.09, pathSpace: 1 }, 14.4, 0.09 * 300), 3, 'a path never draws tighter than 1.5 band widths'); // 3 × 14.4 ≥ 1.5 × 27
 assert.deepStrictEqual([0.5, 1.2, 5, 100].map(B.snapPath), [1, 1, 6, 12]);
 const noGrid = B.cleanSpec({ ...B.defaultSpec(), bands: ['plain', 'rope', 'strands'].map(el => ({ ...B.defaultSpec().bands[0], el, space: 1, shift: 'on' })) });

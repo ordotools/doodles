@@ -11,7 +11,6 @@
 
 ## Known issues
 - [ ] Building blocks and proportion: what holds up, what doesn't, and an ordered plan are in `docs/building-blocks-review.md`.
-- [ ] Rhythm Part 2: Wave and Swag paths, rope, plait, vine and strands on the common unit (see `docs/superpowers/specs/2026-12-02-rhythm-design.md`).
 - [ ] Border designer follow-ups: known problems, decisions to revisit and ideas are in `docs/border-designer-followups.md`.
 - [ ] The selection outline of a passage at the top of an arched card reaches into the closed apex.
 - [ ] Past 80 image URLs, `svgImg` frees the oldest one not on the page, including tiles built for the same render but not yet inserted, so some pattern tiles show blank on the designer's first open (the strand tiles make this more likely).
@@ -26,6 +25,7 @@
 - [ ] On the altar, draw the frames with the set's real mat and moulding widths.
 
 ## Done
+- [x] Rhythm: every pattern on a border on one common unit (tiles, Shapes, frieze, divider, paths, rope, plait, vine, strands).
 - [x] Painted borders, rope, plait and scrolling vine, and the border designer with saved borders.
 - [x] One-frame center card with an ornament, line or gap between columns (now the default).
 - [x] Square tops as the default shape.

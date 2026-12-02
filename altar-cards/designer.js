@@ -2,9 +2,9 @@
 // The border designer: a full view over the desk. It edits state.border.spec through commit(), so undo covers it.
 const dsec = $('#designer'), dview = $('#dview'), dPaper = $('#dpaper');
 let dFace = '', dFaceW = 0, dFaceH = 0, dCrop = null, dTok = 0, dSettle = 0;
-let dReach = null; // Complexity or Loops reach, kept for one drag
-// { band, cross, sig }: the crossings Complexity and Loops started from on this band, kept while the strand stays as they
-// left it (sig), so letting go and dragging again uses the same reach: no jump, and crossings don't ratchet down
+let dReach = null, dLadder = null; // Complexity or Loops reach and the spacings it runs over, kept for one drag
+// { band, space, sig }: the spacing Complexity and Loops started from on this band, kept while the strand stays as they
+// left it (sig), so letting go and dragging again uses the same reach: no jump, and spacing doesn't ratchet wider
 let dCeil = null;
 let dOpen = false, dSnap = null, dWhich = 'side', dVB = null, dRaf = 0, dStep = -1, dSeed0 = 0, dEdited = false, dBand = 0, dDirty = true;
 
@@ -216,28 +216,28 @@ function presetBand(b, p) {
   return o;
 }
 // a band turned into a ready-made Strands band: its strands change, its colours and width stay; strands never swag
-const presetStrand = (b, p) => ({ ...b, el: 'strands', strand: structuredClone(p.strand), curve: b.curve === 'swag' ? 'straight' : b.curve });
+const presetStrand = (b, p) => ({ ...b, el: 'strands', strand: (({ cross, ...t }) => t)(structuredClone(p.strand)), space: Border.spaceForCross(b.w, p.strand.cross), curve: b.curve === 'swag' ? 'straight' : b.curve });
 // the outline's share of the band, rounded as strandLayout rounds it, for the limits
 const strandKr = b => Math.round(0.005 * state.border.spec.fx.keyline / (b.w * state.border.width) * 20) / 20;
-const strandSig = t => [t.n, t.wave, t.cross, t.lobe, t.loop, t.look].join();
-// what Complexity or Loops (key) slides over: the other held at its drawn value, from the ceiling's crossings while it holds
+const strandSig = b => [b.space, b.strand.n, b.strand.wave, b.strand.lobe, b.strand.loop, b.strand.look].join();
+// what Complexity or Loops (key) slides over: the other held at its drawn value, the ladder from the ceiling's spacing while it holds
 function reachFor(b, key) {
-  const kr = strandKr(b), other = key === 'lobe' ? 'loop' : 'lobe', held = dCeil && dCeil.band === dBand && dCeil.sig === strandSig(b.strand);
-  const t = { ...b.strand, cross: held ? dCeil.cross : b.strand.cross, [other]: Border.clampStrand(b.strand, kr)[other] };
-  return { R: Border.strandReach(t, key, kr), other, t, held };
+  const kr = strandKr(b), other = key === 'lobe' ? 'loop' : 'lobe', held = dCeil && dCeil.band === dBand && dCeil.sig === strandSig(b);
+  const L = Border.strandLadder(held ? { ...b, space: dCeil.space } : b), t = { ...b.strand, cross: L[0].cross, [other]: Border.strandFit(b, kr).t[other] };
+  return { R: Border.strandReach(t, key, kr, L.map(e => e.cross)), other, t, held, L };
 }
 // Complexity and Loops step through what can be drawn (Border.strandReach), placed at the value drawn now; nothing fits: off
 function reachSlider(label, b, P, key, ends) {
-  const { R } = reachFor(b, key), now = Border.clampStrand(b.strand, strandKr(b))[key];
+  const { R } = reachFor(b, key), now = Border.strandFit(b, strandKr(b)).t[key];
   const i = R.reduce((a, e, k) => (Math.abs(e.v - now) < Math.abs(R[a].v - now) ? k : a), 0), html = dSlider(label, P + 'strand.' + key, i, 0, R.length - 1, 1, ends);
   return R.length > 1 ? html : html.replace('<input', '<input disabled');
 }
-// a Strands band's own controls: how many, how high, how often they cross, their lobes and loops, and how they draw
+// a Strands band's own controls: how many, how high, their lobes and loops, and how they draw
 function strandControls(b, P) {
   if (b.el !== 'strands') return '';
   const t = b.strand;
   return dSlider('Strands', P + 'strand.n', t.n, 1, 4, 1, ['One', 'Four']) + dSlider('Wave height', P + 'strand.wave', t.wave, 0.1, 1, 0.01, ['Flat', 'Full']) +
-    dSlider('Crossings', P + 'strand.cross', t.cross, 1, 8, 0.25, ['Few', 'Many']) + reachSlider('Complexity', b, P, 'lobe', ['Simple', 'Lobed']) +
+    reachSlider('Complexity', b, P, 'lobe', ['Simple', 'Lobed']) +
     reachSlider('Loops', b, P, 'loop', ['None', 'Big']) +
     `<div class="field"><span class="lbl">Look</span>${dTiles(P + 'strand.look', t.look, [['smooth', 'Smooth'], ['rope', 'Rope']], 'two')}</div>`;
 }
@@ -271,11 +271,10 @@ function dBuildControls() {
     (b.el === 'shapes' && b.links !== 'none' ? dSwatches('Links', P + 'link', b.link) : '') +
     `<div class="field"><span class="lbl">Ground pattern</span>${dTiles(P + 'ground', b.ground, [['flat', 'Flat'], ['diamond', 'Diamonds'], ['dots', 'Dots']], 'three')}</div>` +
     (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'two' : 'three')}</div>` +
-      (b.curve !== 'straight' ? dSlider('Waves', P + 'period', b.period, -8, -1.5, 0.1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
+      (b.curve !== 'straight' ? dSlider('Waves', P + 'pathSpace', Border.PATH_SPACES.indexOf(b.pathSpace ?? Border.naturalPath(b)), -(Border.PATH_SPACES.length - 1), 0, 1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
-    (Border.onGrid(b) ? dSlider('Spacing', P + 'space', Border.SPACES.indexOf(b.space ?? Border.naturalSpace(b)), 0, Border.SPACES.length - 1, 1, ['Close', 'Wide']) +
-      `<div class="field"><span class="lbl">Shift</span>${dTiles(P + 'shift', b.shift || 'on', [['on', 'On'], ['between', 'Between']], 'two')}</div>` : '') +
-    (b.el === 'scroll' ? dSlider('Density', P + 'density', b.density, 0, 1, 0.01, ['Sparse', 'Dense']) : '');
+    (Border.hasSpace(b) ? dSlider('Spacing', P + 'space', Border.SPACES.indexOf(b.space ?? Border.naturalSpace(b)), 0, Border.SPACES.length - 1, 1, ['Close', 'Wide']) : '') +
+    (b.el !== 'plain' ? `<div class="field"><span class="lbl">Shift</span>${dTiles(P + 'shift', b.shift || 'on', [['on', 'On'], ['between', 'Between']], 'two')}</div>` : '');
   const colours = `<div class="tiles pal">${palTiles('dpalette')}</div>` +
     `<button class="wide" data-act="comp">Complementary colour for this band</button>`;
   const fx = [['Outlines', 'keyline', ['None', 'Strong']], ['Light and shade', 'shade', ['Flat', 'Modelled']], ['Shadow', 'shadow', ['None', 'Deep']], ['Hand wobble', 'wobble', ['None', 'Loose']], ['Grain', 'grain', ['None', 'Heavy']]]
@@ -335,20 +334,21 @@ dctl.addEventListener('input', e => {
   if (rk) { // a step through what can be drawn; stores what it draws, the other field included
     const b = state.border.spec.bands[rk[1]], P = `bands.${rk[1]}.strand.`;
     if (!dReach) {
-      const { R, other, t, held } = reachFor(b, rk[2]);
-      if (!held) dCeil = { band: dBand, cross: b.strand.cross };
+      const { R, other, t, held, L } = reachFor(b, rk[2]);
+      if (!held) dCeil = { band: dBand, space: b.space };
       setK(state.border.spec, P + other, t[other]);
-      dReach = R;
+      dReach = R; dLadder = L;
     }
     const r = dReach[v];
     setK(state.border.spec, el.dataset.sp, r.v);
-    setK(state.border.spec, P + 'cross', r.cross);
-    dCeil.sig = strandSig(b.strand);
+    setK(state.border.spec, `bands.${rk[1]}.space`, dLadder.find(e => e.cross === r.cross).space);
+    dCeil.sig = strandSig(b);
     dTouched();
     redrawDesigner(false);
     return;
   }
   if (/^bands\.\d+\.space$/.test(el.dataset.sp)) v = Border.SPACES[v]; // the slider steps through the spacings
+  if (/^bands\.\d+\.pathSpace$/.test(el.dataset.sp)) v = Border.PATH_SPACES[v];
   if (/^bands\.\d+\.w$/.test(el.dataset.sp)) { // the slider moves through the scale's steps; a band can only widen into the room the others leave
     const bs = state.border.spec.bands, others = bs.reduce((a, b, i) => a + (i === dBand ? 0 : b.w), 0), W = Border.SCALE.bands;
     let i = v;
