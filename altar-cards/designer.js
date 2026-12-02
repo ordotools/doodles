@@ -273,7 +273,8 @@ function dBuildControls() {
     (path ? `<div class="field"><span class="lbl">Path</span>${dTiles(P + 'curve', b.curve, [['straight', 'Straight'], ['wave', 'Wave'], ...(b.el === 'strands' ? [] : [['swag', 'Swag']])], b.el === 'strands' ? 'two' : 'three')}</div>` +
       (b.curve !== 'straight' ? dSlider('Waves', P + 'pathSpace', Border.PATH_SPACES.indexOf(b.pathSpace ?? Border.naturalPath(b)), -(Border.PATH_SPACES.length - 1), 0, 1, ['Few', 'Many'], true) + dSlider('Height', P + 'amp', b.amp, 0, 0.35, 0.01, ['Flat', 'Tall']) : '') : '') +
     (b.el === 'rope' || b.el === 'plait' ? dSlider('Thickness', P + 'size', b.size, 0.3, 1, 0.01, ['Thin', 'Full']) : '') +
-    (Border.hasSpace(b) ? dSlider('Spacing', P + 'space', Border.SPACES.indexOf(b.space ?? Border.naturalSpace(b)), 0, Border.SPACES.length - 1, 1, ['Close', 'Wide']) : '') +
+    // a strands band stepped out to 6 or 8 shows as Wide
+    (Border.hasSpace(b) ? dSlider('Spacing', P + 'space', Math.min(Border.SPACES.length - 1, Border.SPACES.filter(x => x < (b.space ?? Border.naturalSpace(b))).length), 0, Border.SPACES.length - 1, 1, ['Close', 'Wide']) : '') +
     (b.el !== 'plain' ? `<div class="field"><span class="lbl">Shift</span>${dTiles(P + 'shift', b.shift || 'on', [['on', 'On'], ['between', 'Between']], 'two')}</div>` : '');
   const colours = `<div class="tiles pal">${palTiles('dpalette')}</div>` +
     `<button class="wide" data-act="comp">Complementary colour for this band</button>`;
@@ -341,7 +342,7 @@ dctl.addEventListener('input', e => {
     }
     const r = dReach[v];
     setK(state.border.spec, el.dataset.sp, r.v);
-    setK(state.border.spec, `bands.${rk[1]}.space`, dLadder.find(e => e.cross === r.cross).space);
+    setK(state.border.spec, `bands.${rk[1]}.space`, (dLadder.find(e => e.cross === r.cross) || dLadder.at(-1)).space);
     dCeil.sig = strandSig(b);
     dTouched();
     redrawDesigner(false);

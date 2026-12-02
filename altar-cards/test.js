@@ -672,6 +672,18 @@ for (const p of B.STRAND_BANDS) {
   const b = { el: 'strands', w: B.SCALE.bands[5], strand: p.strand, space: B.spaceForCross(B.SCALE.bands[5], p.strand.cross) }, f = B.strandFit(b, 0.05);
   assert.deepStrictEqual([f.space, f.t.n, f.t.wave, f.t.lobe, f.t.loop], [b.space, p.strand.n, p.strand.wave, p.strand.lobe, p.strand.loop], p.id + ' draws as set');
 }
+// every step Complexity and Loops store (the designer's reachFor, ladder spacings 6 and 8 included) survives cleaning
+// and draws as stored
+for (const p of B.STRAND_BANDS) for (const w of [B.SCALE.bands[0], B.SCALE.bands[5], B.SCALE.bands[6]]) for (const key of ['lobe', 'loop']) {
+  const kr = 0.05, other = key === 'lobe' ? 'loop' : 'lobe', { cross, ...st } = p.strand, b = { el: 'strands', w, strand: st, space: B.spaceForCross(w, cross) };
+  const L = B.strandLadder(b), t = { ...st, cross: L[0].cross, [other]: B.strandFit(b, kr).t[other] };
+  for (const r of B.strandReach(t, key, kr, L.map(e => e.cross))) {
+    const space = L.find(e => e.cross === r.cross).space, tag = `${p.id} w ${w} ${key} ${r.v} space ${space}`;
+    const c = B.cleanSpec({ ...ds, bands: [{ ...b, space, strand: { ...st, [other]: t[other], [key]: r.v } }] }).bands[0], f = B.strandFit(c, kr);
+    assert.strictEqual(c.space, space, 'stored spacing survives cleaning: ' + tag);
+    assert.deepStrictEqual([f.space, f.t[key]], [space, r.v], 'draws as stored: ' + tag);
+  }
+}
 // curves on a phase: whole repeats from the grid, inside the band, crossings alternate and fall at the same place in every repeat
 const sph = B.pathPhase(900, 450, 60, 0);
 for (const t of [TW, LO, FS]) {
@@ -869,6 +881,16 @@ for (const width of [1, 1.5]) {
   const g = B.sideGrid(B.sides('square', 700, 900, (B.SCALE.margin + rs.bands[0].w + rb.w / 2) * 300 * width)[1], 1, 'square', units), t = B.drawnPath(rb, units[0].p, rb.w * 300 * width) * g.U;
   const studs = [...B.borderSVG({ ...rs, corner: 'none' }, pal, 'square', 700, 900, 300, width).svg.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">/g)].map(m => [+m[1], +m[2]]).filter(([x, y]) => Math.abs(x - 350) <= g.len / 2 - 3 * t && y < 80);
   assert.ok(studs.length >= 2 && studs.every(([x]) => { const q = (x - 350) / (U / 4); return Math.abs(q - Math.round(q)) * U / 4 <= 1; }), 'studs on the grid at width ' + width);
+}
+// end to end: Gilt plait's crossings on the top side (the middles of the short redrawn strands) sit a twelfth into each
+// sixth of a repeat of its drawn spacing, from the side's middle, at either Width, away from the eased ends
+for (const width of [1, 1.5]) {
+  const gp = B.cleanSpec({ ...B.BUILTIN.find(e => e.id === 'gilt-plait').spec, corner: 'none' }), units = B.borderUnits(gp, 'square', 700, 900, 300, width), pb = gp.bands[1], w = pb.w * 300 * width;
+  const g = B.sideGrid(B.sides('square', 700, 900, (B.SCALE.margin + gp.bands[0].w + pb.w / 2) * 300 * width)[1], 1, 'square', units);
+  const t = B.pathChoices(pb, units[0].p, w, 300, gp.fx).rs * g.U, off = pb.shift === 'between' ? 0.5 : 0;
+  const xs = [...B.borderSVG(gp, pal, 'square', 700, 900, 300, width).svg.matchAll(/<path d="M([^"]+)" fill="none" stroke="[^"]+" stroke-width="[\d.]+"\/>/g)].map(m => m[1].split('L').map(p => p.split(',').map(Number)))
+    .filter(q => q.every(([, y]) => y < 120) && q.at(-1)[0] - q[0][0] < t).map(q => (q[0][0] + q.at(-1)[0]) / 2).filter(x => Math.abs(x - 350) <= g.len / 2 - 3 * t);
+  assert.ok(xs.length > 20 && xs.every(x => { const q = 6 * ((x - 350) / t - off) - 0.5; return Math.abs(q - Math.round(q)) * t / 6 <= 1; }), 'plait crossings on the grid at width ' + width);
 }
 // a path frieze is on the bottom side's grid: a rope frieze's bars (Shift On) are centred half a bar off the middle, a
 // whole number of bars of the bottom side's unit apart, away from the eased ends

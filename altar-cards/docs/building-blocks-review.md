@@ -182,7 +182,7 @@ Talked through on 2026-12-02. The user: *"they just look bland and don't really 
 - **Open, for the user:** which traditional types come first, and which drop caps they have in mind (from a missal, a book).
 
 ### 5. Rhythm: designed; Part 1 and Part 2 built
-Design: `docs/superpowers/specs/2026-12-02-rhythm-design.md`. Part 1 (the unit, tile and Shapes bands, frieze, divider, pieces, designer) plan: `docs/superpowers/plans/2026-12-02-rhythm-part1-tiles.md`, built. Part 1 and Part 2 built. The user: *"I would like the patterns to have proportional spacing so that they can be shifted at a common unit and always line up on top, below or between each other."*
+Design: `docs/superpowers/specs/2026-12-02-rhythm-design.md`. Part 1 (the unit, tile and Shapes bands, frieze, divider, pieces, designer) plan: `docs/superpowers/plans/2026-12-02-rhythm-part1-tiles.md`. Part 2 (path bands on the unit: Spacing, Shift and Waves) plan: `docs/superpowers/plans/2026-12-02-rhythm-part2-paths.md`. Both built. The user: *"I would like the patterns to have proportional spacing so that they can be shifted at a common unit and always line up on top, below or between each other."*
 
 ## How these were measured
 

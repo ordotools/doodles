@@ -64,10 +64,10 @@
       amp: num(b.amp, 0, 0.35, BAND.amp), size: num(b.size, 0.3, 1, BAND.size), density: num(b.density, 0, 1, BAND.density),
       seed: Math.floor(num(b.seed, 0, 2 ** 31, 0)), ...shapes, ...strand,
     };
-    // tile and shapes bands: a spacing kept as set, else worked out from how the band drew before the common unit (its
+    // tile and shapes bands: a spacing kept as set (strands up to 8, the top of their ladder), else worked out from how the band drew before the common unit (its
     // old period and crossings, which then go); a missing shift is filled in by cleanSpec, which staggers the bands
     const was = { ...o, period: b.period, strand: rangeStrand(b.strand) };
-    if (hasSpace(o)) o.space = SPACES.includes(b.space) ? b.space : naturalSpace(was);
+    if (hasSpace(o)) o.space = (o.el === 'strands' ? DRAWN : SPACES).includes(b.space) ? b.space : naturalSpace(was);
     if (PATH_ELEMENTS.includes(o.el)) o.pathSpace = PATH_SPACES.includes(b.pathSpace) ? b.pathSpace : naturalPath(was);
     if (o.el !== 'plain' && SHIFTS.includes(b.shift)) o.shift = b.shift;
     return o;
