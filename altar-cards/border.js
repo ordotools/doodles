@@ -445,10 +445,11 @@
   }
   // One run's strands along polyline pts: each strand's clipped pieces (pts, cum arc lengths, grid of written points,
   // events: arc lengths of its crossing events) and, for each crossing, the top strand's redraw: piece pc, strand i,
-  // outline stretch [a, b] and colour stretch [a2, b2] in arc length. Null when the run is too short.
+  // outline stretch [a, b] and colour stretch [a2, b2] in arc length. Null when the run is too short. With a phase ph, t
+  // must already be fitted (strandFit): it is drawn as given.
   function strandLayout(pts, w, fx, u, t = STRAND, ph = null) {
     const F = pathFrame(pts), kw0 = 0.005 * u * fx.keyline;
-    // the limits for this band's outline, so a slider past one draws it; with a phase t comes fitted already (strandFit)
+    // the limits for this band's outline, so a slider past one draws it
     if (!ph) t = clampStrand(t, Math.round(kw0 / w * 20) / 20);
     const c = strandCurves(t, F.len, w, w * strandWidth(t.n, t.look) + kw0, ph);
     if (!c) return null;
@@ -1129,7 +1130,7 @@
   const giltDots = band({ el: 'dots', w: W[2], bg: 5, fg: 2, fg2: 3, seed: 1 }), beads = band({ el: 'beads', w: W[2], bg: 2, fg: 4, fg2: 3, seed: 3 });
   const BUILTIN = [
     { id: 'gilt-plait', name: 'Gilt plait', spec: { fx: PAINTED, corner: 'block', bands: [giltDots, band({ el: 'plait', w: W[5], bg: 3, fg: 2, fg2: 4, ground: 'dots', size: 1, seed: 2 }), beads] } },
-    { id: 'rope-swag', name: 'Rope swag', spec: { fx: PAINTED, corner: 'boss', bands: [giltDots, band({ el: 'rope', w: W[5], bg: 0, fg: 5, fg2: 2, ground: 'diamond', curve: 'swag', pathSpace: 3, amp: 0.2, size: 0.42, seed: 5 }), beads] } },
+    { id: 'rope-swag', name: 'Rope swag', spec: { fx: PAINTED, corner: 'boss', bands: [giltDots, band({ el: 'rope', w: W[5], bg: 0, fg: 5, fg2: 2, ground: 'diamond', curve: 'swag', period: 2.6, amp: 0.2, size: 0.42, seed: 5 }), beads] } },
     { id: 'scrolling-vine', name: 'Scrolling vine', spec: { fx: PAINTED, corner: 'rosette', bands: [giltDots, band({ el: 'scroll', w: W[5], bg: 0, fg: 1, fg2: 2, ground: 'diamond', density: 0.5, seed: 9 }), beads] } },
     { id: 'simple-rule', name: 'Simple rule', spec: { fx: { keyline: 0.6, shade: 0.5, shadow: 0.3, wobble: 0.2, grain: 0.2 }, corner: 'block', bands: [band({ el: 'dots', w: W[2], bg: 3, fg: 4, fg2: 2, seed: 4 })] } },
   ].map(e => ({ ...e, spec: cleanSpec(e.spec) }));

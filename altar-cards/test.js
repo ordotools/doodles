@@ -301,9 +301,9 @@ assert.ok(!('custom' in B.cleanSpec({ palette: 'gothic' })), 'no custom field un
 // Golden hashes of borderSVG output, recorded at 0a41caf before the symmetry work and re-recorded for the rhythm work (spec v2,
 // tiles on the common unit) and again when path bands gained a shift (the bands after them restagger; the path bands' empty tile groups move). Re-recorded for
 // Rhythm Part 2 (paths and their riders on the common unit) after checking them in Chrome. Bands-only output must not change by accident.
-const GOLD_BANDS = [["b:gilt-plait","square",2604538654],["b:gilt-plait","round",940132022],["b:rope-swag","square",3817192315],["b:rope-swag","round",3584283977],["b:scrolling-vine","square",3351252969],["b:scrolling-vine","round",3624363720],["b:simple-rule","square",1178036701],["b:simple-rule","round",2178131381],["g:0","square",1340042636],["g:0","round",2260257464],["g:1","square",2281964873],["g:1","round",812948794],["g:2","square",4025932608],["g:2","round",1915863154],["g:3","square",2235595379],["g:3","round",2411487446],["g:4","square",3704012941],["g:4","round",3455635219],["g:5","square",1779582579],["g:5","round",2928882037]];
+const GOLD_BANDS = [["b:gilt-plait","square",2604538654],["b:gilt-plait","round",940132022],["b:rope-swag","square",2110358094],["b:rope-swag","round",3852316807],["b:scrolling-vine","square",3351252969],["b:scrolling-vine","round",3624363720],["b:simple-rule","square",1178036701],["b:simple-rule","round",2178131381],["g:0","square",1340042636],["g:0","round",2260257464],["g:1","square",2281964873],["g:1","round",812948794],["g:2","square",4025932608],["g:2","round",1915863154],["g:3","square",2235595379],["g:3","round",2411487446],["g:4","square",3704012941],["g:4","round",3455635219],["g:5","square",1779582579],["g:5","round",2928882037]];
 // GOLD_PIECES re-recorded when pieces moved to their own layer (svg + top), after checking in Chrome that they look the same, and for Rhythm Part 2 after the same check.
-const GOLD_PIECES = [["B:rope-swag","square",1504808213],["B:rope-swag","round",4072476915],["B:scrolling-vine","square",4281944888],["B:scrolling-vine","round",740596268],["P","square",2495609690],["P","round",1440538961]];
+const GOLD_PIECES = [["B:rope-swag","square",2752773360],["B:rope-swag","round",2233608693],["B:scrolling-vine","square",4281944888],["B:scrolling-vine","round",740596268],["P","square",2495609690],["P","round",1440538961]];
 const goldSpec = name => {
   const [k, v] = name.split(':');
   if (k === 'b') return B.cleanSpec({ ...B.BUILTIN.find(e => e.id === v).spec, corner: 'block' });
@@ -636,7 +636,8 @@ for (let k = 0; k < 25; k++) {
 }
 // cleaning keeps a value past the limits as set; drawing applies them, so a slider dragged past a limit draws the limit
 const og = { ...TW, wave: 0.8, cross: 3, lobe: 1 };
-assert.strictEqual(stb({ strand: og }).bands[0].strand.lobe, 1, 'lobe 1 survives cleaning');
+const { cross: _og, ...ogSet } = og;
+assert.deepStrictEqual(stb({ strand: og }).bands[0].strand, ogSet, 'lobe 1 survives cleaning');
 assert.notDeepStrictEqual(B.clampStrand(og), og);
 const cc = { fg: '#3d7a56', fg2: '#dc7444', paper: '#ffffff', gold: '#c4963e', ink: '#2a2521' };
 assert.strictEqual(B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', og), B.strandsSVG([[0, 50], [600, 50]], 20, cc, ds.fx, 300, 't', B.clampStrand(og, Math.round(0.005 * 300 / 20 * 20) / 20)));
@@ -856,11 +857,22 @@ const run = B.ropePieces(B.subPath(line6, 100, 400), 14, 1, phr.from(100));
 assert.ok(run.slice(1, -1).every(p => rpz.some(q => Math.abs(q.s - (p.s + 100)) < 1e-6)), 'a run keeps the side\'s bars');
 // plait: crossings a twelfth into each sixth of a repeat, on every repeat
 assert.ok(B.plaitCrossings(600, 16, ph6, 11).filter(x => Math.abs(x.s - 300) <= 90).every(x => { const q = 6 * ph6.at(x.s) - 0.5; return Math.abs(q - Math.round(q)) < 1e-6; }));
-// end to end: the rope swag's studs on the top side sit on the quarter-unit grid, at either Width
+// end to end: the rope swag's studs on the top side sit on the quarter-unit grid, at either Width, through the stretch
+// that doesn't ease into the corners (the last 3 periods at each end)
 for (const width of [1, 1.5]) {
-  const rs = B.BUILTIN.find(e => e.id === 'rope-swag').spec, U = B.borderUnits(rs, 'square', 700, 900, 300, width)[1].unit;
-  const studs = [...B.borderSVG({ ...rs, corner: 'none' }, pal, 'square', 700, 900, 300, width).svg.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">/g)].map(m => [+m[1], +m[2]]).filter(([x, y]) => Math.abs(x - 350) <= 150 && y < 80);
-  assert.ok(studs.length > 3 && studs.every(([x]) => { const q = (x - 350) / (U / 4); return Math.abs(q - Math.round(q)) * U / 4 <= 1; }), 'studs on the grid at width ' + width);
+  const rs = B.BUILTIN.find(e => e.id === 'rope-swag').spec, units = B.borderUnits(rs, 'square', 700, 900, 300, width), U = units[1].unit, rb = rs.bands[1];
+  const g = B.sideGrid(B.sides('square', 700, 900, (B.SCALE.margin + rs.bands[0].w + rb.w / 2) * 300 * width)[1], 1, 'square', units), t = B.drawnPath(rb, units[0].p, rb.w * 300 * width) * g.U;
+  const studs = [...B.borderSVG({ ...rs, corner: 'none' }, pal, 'square', 700, 900, 300, width).svg.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">/g)].map(m => [+m[1], +m[2]]).filter(([x, y]) => Math.abs(x - 350) <= g.len / 2 - 3 * t && y < 80);
+  assert.ok(studs.length >= 2 && studs.every(([x]) => { const q = (x - 350) / (U / 4); return Math.abs(q - Math.round(q)) * U / 4 <= 1; }), 'studs on the grid at width ' + width);
+}
+// a path frieze is on the bottom side's grid: a rope frieze's bars (Shift On) are centred half a bar off the middle, a
+// whole number of bars of the bottom side's unit apart, away from the eased ends
+{
+  const fz = B.cleanSpec({ ...ds, frieze: { el: 'rope', bg: 3, fg: 1, fg2: 2 } }), o = B.borderSVG(fz, pal, 'square', 700, 900, 300), y = 900 - o.inset - o.bottom / 2;
+  const units = B.borderUnits(fz, 'square', 700, 900, 300), line = [[o.inset, y], [700 - o.inset, y]], g = B.sideGrid(line, 3, 'square', units), w = B.SCALE.frieze * 0.86 * 300;
+  const T = B.pathChoices({ el: 'rope', w: B.SCALE.frieze * 0.86, size: 0.7 }, units[3].p, w, 300, fz.fx).rs * g.U, mx = o.inset + g.mid;
+  const bars = [...o.svg.matchAll(/translate\(([\d.]+) ([\d.]+)\) rotate/g)].map(m => [+m[1], +m[2]]).filter(([x, yy]) => Math.abs(yy - y) < 0.5 && Math.abs(x - mx) <= g.len / 2 - 3 * T);
+  assert.ok(bars.length > 10 && bars.every(([x]) => { const q = (x - mx) / T - 0.5; return Math.abs(q - Math.round(q)) * T <= 1; }), 'rope frieze bars on the bottom side\'s grid');
 }
 // arched tops: path bands at two insets hold the same number of units on the arch, so they line up by angle
 const uA = B.sideUnits('round', 700, 900, 30, 14.4), gA = B.sideGrid(B.sides('round', 700, 900, 20)[1], 1, 'round', uA), gB = B.sideGrid(B.sides('round', 700, 900, 40)[1], 1, 'round', uA);
