@@ -147,8 +147,8 @@ Decided before the design:
 
 Open: how generated palettes are named, saved and shared alongside the five built-in ones, and how many colours to pull from a picture.
 
-### 3. Pattern and piece symmetry: designed, parts 1 and 2 built, part 3 planned
-Design: `docs/superpowers/specs/2026-12-01-symmetry-design.md`. Part 1 (shape library and pieces) plan: `docs/superpowers/plans/2026-12-01-symmetry-part1-pieces.md`, built. Part 2 (bands built from shapes) plan: `docs/superpowers/plans/2026-12-01-symmetry-part2-shape-bands.md`, built. Part 3 (twisted strands) plan: `docs/superpowers/plans/2026-12-01-symmetry-part3-strands.md`. The starting points were:
+### 3. Pattern and piece symmetry: designed; parts 1–3 built
+Design: `docs/superpowers/specs/2026-12-01-symmetry-design.md`. Part 1 (shape library and pieces) plan: `docs/superpowers/plans/2026-12-01-symmetry-part1-pieces.md`, built. Part 2 (bands built from shapes) plan: `docs/superpowers/plans/2026-12-01-symmetry-part2-shape-bands.md`, built. Part 3 (twisted strands) plan: `docs/superpowers/plans/2026-12-01-symmetry-part3-strands.md`, built. The starting points were:
 - Bands as a small cell plus one of the seven strip repeats (frieze groups), offered as tiles such as plain, mirrored, alternating and turned.
 - Pieces with 4-, 5-, 6-, 8- or 12-fold symmetry, with or without mirrors. Corner pieces take 4- or 8-fold symmetry.
 - Corners handled by the motif (mitre, corner cell or true turn), not just covered.
