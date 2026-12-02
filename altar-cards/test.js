@@ -106,6 +106,13 @@ for (let k = 0; k + 1 < rp.length; k++) {                     // neighbours shar
   assert.ok(Math.abs(cross(p.UL, p.DL, q.UT)) < 1e-6 * Wr * Wr && Math.abs(cross(p.UL, p.DL, q.DT)) < 1e-6 * Wr * Wr, 'shared edge ' + k);
 }
 assert.ok(rp.every(p => [p.UT, p.UL, p.DL, p.DT].every(([, y]) => Math.abs(y - 50) <= 10 + Wr)), 'rope stays in its band');
+const rp2 = B.ropePieces(wave, Wr, 2); // longer bars: about half as many, still sharing their cut lines
+assert.ok(Math.abs(rp2.length - rp.length / 2) <= 1, 'pitch 2 halves the pieces');
+for (let k = 0; k + 1 < rp2.length; k++) {
+  const p = rp2[k], q = rp2[k + 1];
+  assert.ok(Math.abs(cross(p.UL, p.DL, q.UT)) < 1e-6 * Wr * Wr && Math.abs(cross(p.UL, p.DL, q.DT)) < 1e-6 * Wr * Wr, 'pitch 2 shared edge ' + k);
+}
+assert.ok(rp2.every(p => [p.UT, p.UL, p.DL, p.DT].every(([, y]) => Math.abs(y - 50) <= 10 + Wr)), 'pitch 2 rope stays in its band');
 const sw = B.ropePieces(B.pathAlong([[0, 50], [600, 50]], 'swag', 110, 10), Wr);   // no spikes at the swag's cusps
 assert.ok(sw.every(p => [p.UT, p.UL, p.DL, p.DT].every(q => Math.hypot(q[0] - p.c[0], q[1] - p.c[1]) <= 0.7 * Wr)), 'swag pieces stay compact');
 // plait: over and under alternates along each strand; scrolling vine is seeded and stays in its band

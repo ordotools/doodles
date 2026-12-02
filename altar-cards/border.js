@@ -159,8 +159,9 @@
 
   // ---------- Rope: rounded bars at 57deg stacked along a path. On bends the pieces become trapezoids. ----------
   const ROPE = 57 * Math.PI / 180;
-  function ropePieces(pts, Wr) {
-    const sa = Math.sin(ROPE), ca = Math.cos(ROPE), T = Wr / (1.9 * sa + ca), h = 1.9 * T / 2, wk = walker(pts);
+  // pitch > 1: bars that many times thicker along the rope, so 1/pitch as many, shortened to keep the rope Wr wide
+  function ropePieces(pts, Wr, pitch = 1) {
+    const sa = Math.sin(ROPE), ca = Math.cos(ROPE), T = pitch * Wr / (1.9 * sa + ca), h = pitch === 1 ? 1.9 * T / 2 : (Wr - T * ca) / (2 * sa), wk = walker(pts);
     const n = Math.max(1, Math.round(wk.len / (T / sa))), step = wk.len / n;
     const frame = s => { const [x, y, a] = wk.at(s), r = a * Math.PI / 180; return [x, y, Math.cos(r), Math.sin(r)]; };
     const axis = (tx, ty) => [tx * ca - ty * sa, tx * sa + ty * ca];
@@ -183,12 +184,12 @@
   const ropeDefs = idp => `<linearGradient id="${idp}-rx"><stop offset="0" stop-color="#2a1a06" stop-opacity=".5"/><stop offset=".3" stop-color="#2a1a06" stop-opacity="0"/><stop offset=".72" stop-color="#2a1a06" stop-opacity="0"/><stop offset="1" stop-color="#2a1a06" stop-opacity=".45"/></linearGradient>` +
     `<linearGradient id="${idp}-ry" x2="0" y2="1"><stop offset=".1" stop-color="#fff4cc" stop-opacity=".65"/><stop offset=".45" stop-color="#fff4cc" stop-opacity="0"/><stop offset=".68" stop-color="#3a2405" stop-opacity="0"/><stop offset="1" stop-color="#3a2405" stop-opacity=".5"/></linearGradient>`;
   // keep(k, piece), when given, picks the pieces to draw; the rng still draws once per piece, so each keeps its tone
-  function ropeSVG(pts, Wr, colors, fx, u, idp = 'b0', seed = 0, keep = null) {
+  function ropeSVG(pts, Wr, colors, fx, u, idp = 'b0', seed = 0, keep = null, pitch = 1) {
     const r = rng(seed), ink = colors.ink || '#2a2521', tones = [colors.fg, lighten(colors.fg, 0.04), lighten(colors.fg, -0.04)];
     const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], P2 = a => `${f(a[0])},${f(a[1])}`;
     const round = (U, V, W) => { const p1 = lerp(V, U, 0.75), p2 = lerp(V, W, 0.39), c1 = lerp(p1, V, 0.55), c2 = lerp(p2, V, 0.55); return `L${P2(p1)}C${P2(c1)} ${P2(c2)} ${P2(p2)}`; };
     let s = '';
-    for (const [k, p] of ropePieces(pts, Wr).entries()) {
+    for (const [k, p] of ropePieces(pts, Wr, pitch).entries()) {
       const tone = tones[Math.floor(r() * 3)];
       if (keep && !keep(k, p)) continue;
       const t = -p.ang * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
@@ -455,13 +456,15 @@
     });
     return { strands, sw, redraws, seg, t };
   }
+  const ROPE_PITCH = 1.5;
   function strandsSVG(pts, w, colors, fx, u, idp = 'b0', t = STRAND) {
     const L = strandLayout(pts, w, fx, u, t);
     if (!L) return '';
     const cx = { fx, u, ink: colors.ink || '#2a2521', idp }, cols = [colors.fg, colors.fg2, colors.paper, colors.gold], { sw, seg } = L;
     let s = '';
     if (L.t.look === 'rope') { // redraw the top strand's own pieces centred within each stretch, so the bars line up; one pass per piece
-      const rope = (pc, i, keep) => ropeSVG(pc.pts, sw, { ...colors, fg: cols[i] }, fx, u, idp, i, keep), tops = new Map();
+      // bars ROPE_PITCH times longer than the rope band's, so far fewer shapes: a little coarser, much lighter
+      const rope = (pc, i, keep) => ropeSVG(pc.pts, sw, { ...colors, fg: cols[i] }, fx, u, idp, i, keep, ROPE_PITCH), tops = new Map();
       L.strands.forEach((st, i) => { for (const pc of st.pieces) s += rope(pc, i); });
       for (const r of L.redraws) { if (!tops.has(r.pc)) tops.set(r.pc, { i: r.i, at: [] }); tops.get(r.pc).at.push(r); }
       for (const [pc, { i, at }] of tops) s += rope(pc, i, (k, p) => at.some(r => p.s >= r.a && p.s <= r.b));
