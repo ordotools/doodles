@@ -735,4 +735,11 @@ const rMax = Math.max(...spokes.map(([r]) => r)), rMin = Math.min(...spokes.map(
 const outerA = spokes.filter(([r]) => r > rMax - 5).map(([, a]) => a), innerA = spokes.filter(([r]) => r < rMin + 5).map(([, a]) => a);
 assert.ok(outerA.length > 3 && outerA.every(a => innerA.some(b => Math.abs(a - b) < 0.5)), 'same spokes on a round arch');
 for (const shape of ['pointed', 'segmental']) assert.ok(B.borderSVG(archSp, pal, shape, 700, 900, 300).svg.length > 0);
+// a piece slides in half-unit steps from the middle, so it lines up with the bands
+const onGridSpec = B.cleanSpec({ ...B.defaultSpec(), pieces: [{ kind: 'diamond', at: 'sides', size: 1, pos: 0.37 }] });
+const Uside = B.borderUnits(onGridSpec, 'square', 700, 900, 300)[0].unit;
+for (const p of B.piecePlaces(onGridSpec, 'square', 700, 900, 300)) {
+  const q = (p.y - 450) / (Uside / 2);
+  assert.ok(Math.abs(q - Math.round(q)) < 1e-6 && Math.round(q) !== 0, 'piece on a half-unit step');
+}
 console.log('ok');

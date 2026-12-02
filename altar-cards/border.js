@@ -825,6 +825,7 @@
   function piecePlaces(spec, shape, W, H, u, width = 1) {
     const m0 = SCALE.margin * u, B = bandsInset(spec, u, width), R0 = (B - m0) / 2, fb = spec.frieze ? SCALE.frieze * u * width : 0, gap = SCALE.gap * u, out = [];
     const cor = { r: 0, o: 0, sy: 0, topOnly: spec.cornerOn === 'top' }; // a library corner: its radius, inset and top centre
+    const units = borderUnits(spec, shape, W, H, u, width);
     if (SHAPES[spec.corner]) { cor.r = pieceRadius(spec.cornerSize || 1, m0, B, u); cor.o = Math.max(m0 + R0, cor.r); cor.sy = sides(shape, W, H, cor.o)[1][0][1]; }
     for (const p of spec.pieces) {
       const r0 = pieceRadius(p.size, m0, B, u), pos = p.pos || 0, turn = p.turn || 'upright';
@@ -833,18 +834,22 @@
         const wk = walker(seg), [x, y, a] = wk.at(k), base = turn === 'upright' ? 0 : a + (turn === 'out' ? 180 : 0);
         out.push({ x, y, r, o: inset, rot: base + p.rot, kind: p.kind, level: p.level || 2, aspect: p.kind === 'diamond' ? 0.6 : 1, side, s: k, piece: p });
       };
-      // cl0 / cl1: room to keep clear at the segment's start / end (corner piece plus a gap); pos slides towards one end
-      const slide = (seg, r, dir, cl0 = R0 + gap, cl1 = R0 + gap) => { const len = walker(seg).len, range = Math.max(0, len / 2 - r - (dir * pos > 0 ? cl1 : cl0)); return len / 2 + dir * pos * range; };
-      if (p.at === 'bottom' && fb) { const r = p.size <= 1 ? p.size * Math.min(R0, fb / 2) : Math.min(r0, fb / 2), seg = [[W - B, H - B - fb / 2], [B, H - B - fb / 2]]; inset = B + fb / 2; put(3, seg, slide(seg, r, -1), r); continue; }
+      // cl0 / cl1: room to keep clear at the segment's start / end (corner piece plus a gap); pos slides towards one end,
+      // in half-unit steps of that side (towards the middle, so it stays in range), so the piece lines up with the bands
+      const slide = (side, seg, r, dir, cl0 = R0 + gap, cl1 = R0 + gap) => {
+        const len = walker(seg).len, range = Math.max(0, len / 2 - r - (dir * pos > 0 ? cl1 : cl0)), off = dir * pos * range, h = units[side].unit / 2;
+        return len / 2 + Math.sign(off) * Math.floor(Math.abs(off) / h + 1e-9) * h;
+      };
+      if (p.at === 'bottom' && fb) { const r = p.size <= 1 ? p.size * Math.min(R0, fb / 2) : Math.min(r0, fb / 2), seg = [[W - B, H - B - fb / 2], [B, H - B - fb / 2]]; inset = B + fb / 2; put(3, seg, slide(3, seg, r, -1), r); continue; }
       const o = Math.max(m0 + R0, r0), sd = sides(shape, W, H, o), syo = sd[1][0][1];
       inset = o;
       // a library corner larger than the border needs more room than R0: clear its centre by both radii
       const libTop = cor.r > 0, libBottom = cor.r > 0 && !cor.topOnly;
       const clTop = libTop ? Math.max(R0, cor.sy - syo + cor.r) + gap : R0 + gap, clBottom = libBottom ? Math.max(R0, cor.o - o + cor.r) + gap : R0 + gap;
       const clAcross = libTop ? Math.max(R0, cor.o - o + cor.r) + gap : R0 + gap;
-      if (p.at === 'sides') { put(0, sd[0], slide(sd[0], r0, 1, clBottom, clTop), r0); put(2, sd[2], slide(sd[2], r0, -1, clTop, clBottom), r0); }
-      else if (p.at === 'top') { const len = walker(sd[1]).len; put(1, sd[1], shape === 'square' ? slide(sd[1], r0, 1, clAcross, clAcross) : len / 2, r0); }
-      else { const clB = libBottom ? Math.max(R0, cor.o - o + cor.r) + gap : R0 + gap; put(3, sd[3], slide(sd[3], r0, -1, clB, clB), r0); }
+      if (p.at === 'sides') { put(0, sd[0], slide(0, sd[0], r0, 1, clBottom, clTop), r0); put(2, sd[2], slide(2, sd[2], r0, -1, clTop, clBottom), r0); }
+      else if (p.at === 'top') { const len = walker(sd[1]).len; put(1, sd[1], shape === 'square' ? slide(1, sd[1], r0, 1, clAcross, clAcross) : len / 2, r0); }
+      else { const clB = libBottom ? Math.max(R0, cor.o - o + cor.r) + gap : R0 + gap; put(3, sd[3], slide(3, sd[3], r0, -1, clB, clB), r0); }
     }
     return out;
   }
