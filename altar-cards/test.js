@@ -143,7 +143,8 @@ assert.notStrictEqual(B.complement(A.PALETTES.chromolith, 0), 0);
 assert.deepStrictEqual(B.cleanLibrary([{ id: 'x', name: '  ', spec: null }, 'junk']), [{ id: 'x', name: 'Untitled border', spec: ds }]);
 // speed: heaviest border on the largest center card
 const heavy = B.cleanSpec({ ...B.BUILTIN[0].spec, bands: [...['rope', 'plait', 'scroll'].map(el => ({ ...ds.bands[0], el, w: 0.05, curve: 'wave' })),
-  { ...ds.bands[0], el: 'shapes', w: 0.012, shape: { kind: 'star8', size: 1, level: 3, turn: 'upright' }, shape2: { kind: 'fleur', size: 1, level: 3, turn: 'alt' }, links: 'diagonal', density: 1 }] });
+  { ...ds.bands[0], el: 'shapes', w: 0.012, shape: { kind: 'star8', size: 1, level: 3, turn: 'upright' }, shape2: { kind: 'fleur', size: 1, level: 3, turn: 'alt' }, links: 'diagonal', density: 1 },
+  { ...ds.bands[0], el: 'strands', w: 0.05, strand: { n: 4, wave: 0.85, cross: 8, lobe: 0.2, loop: 0.6, look: 'smooth' } }] });
 const t0 = Date.now(); B.borderSVG(heavy, pal, 'pointed', 18.5 * 96, 13 * 96, 6.5 * 96, 1.5); assert.ok(Date.now() - t0 < 150, 'borderSVG under 150 ms');
 const ink = sp => (B.borderSVG(B.cleanSpec(sp), pal, 'round', 700, 900, 300).svg.match(/stroke="#2a2521"/g) || []).length; // capitals are painted too
 assert.ok(ink({ ...on, corner: 'capitals' }) - ink({ ...on, corner: 'none' }) >= 18, 'capitals have keylines');
@@ -531,4 +532,32 @@ assert.strictEqual(sjk.bands[0].curve, 'straight', 'strands never swag');
 assert.deepStrictEqual(B.cleanSpec(JSON.parse(JSON.stringify(sjk))), sjk);
 assert.deepStrictEqual(stb({ strand: 'junk' }).bands[0].strand, B.STRAND);
 assert.strictEqual(B.cleanSpec({ ...ds, frieze: { el: 'strands', bg: 3, fg: 1, fg2: 2 } }).frieze.el, 'rosette', 'no strands frieze');
+// strand curves: inside the band with their outline, whole periods, never tighter than 0.75·P0, short runs draw nothing
+const TW = { n: 2, wave: 0.7, cross: 3, lobe: 0, loop: 0, look: 'smooth' }, PL = { n: 3, wave: 0.8, cross: 3, lobe: 0, loop: 0, look: 'smooth' };
+const LO = { n: 1, wave: 0.9, cross: 2, lobe: 0, loop: 2, look: 'smooth' }, FS = { n: 4, wave: 0.85, cross: 2.5, lobe: 0.2, loop: 0, look: 'smooth' };
+for (const t of [TW, PL, LO, FS]) for (const len of [130, 333, 900]) {
+  const c = B.strandCurves(t, len, 40, 40 * B.strandWidth(t.n, t.look) + 3);
+  assert.strictEqual(c.lines.length, t.n);
+  assert.ok(Math.abs(len / c.P - Math.round(len / c.P)) < 1e-9 && c.P >= 0.75 * c.P0 - 1e-9, 'whole periods, not too tight');
+  for (const l of c.lines) assert.ok(l.every(([, y]) => Math.abs(y) + (c.sw + 3) / 2 <= 20 + 1e-9), 'inside the band');
+}
+assert.strictEqual(B.strandCurves(TW, 30, 40), null, 'a run shorter than 0.75·P0 draws nothing');
+// over and under alternate along every strand, loops included, also in a window that isn't whole periods
+const alt = (t, x0 = 0, x1 = 900) => {
+  const xs = B.strandCrossings(B.strandCurves(t, 900, 40).lines, x0, x1);
+  assert.ok(xs.every(x => x.x >= x0 && x.x <= x1), 'crossings inside the window');
+  for (let i = 0; i < t.n; i++) {
+    const ev = xs.flatMap(x => [x.i === i && [x.ki, x.over === 'i'], x.j === i && [x.kj, x.over === 'j']]).filter(Boolean).sort((a, b) => a[0] - b[0]).map(e => e[1]);
+    assert.ok(ev.every((v, k) => k === 0 || v !== ev[k - 1]), JSON.stringify(t) + ': strand ' + i + ' alternates');
+  }
+  return xs;
+};
+assert.ok(alt(TW).length > 20 && alt(PL).length > 20 && alt(FS).length > 20);
+assert.ok(alt(LO).some(x => x.i === x.j), 'a loop crosses itself');
+alt(FS, 37, 811); alt(LO, 37, 811);
+// a strands band draws, on square and arched cards, and splits round a piece
+const sb2 = stb();
+for (const shape of ['square', 'pointed']) assert.ok(B.borderSVG(sb2, pal, shape, 700, 900, 300).svg.length > B.borderSVG(stb({ el: 'plain' }), pal, shape, 700, 900, 300).svg.length, 'strands draw ' + shape);
+B.borderSVG(B.cleanSpec({ ...sb2, pieces: [{ kind: 'diamond', at: 'sides', size: 1, rot: 0, turn: 'text', cut: 'stop', pos: 0.9 }] }), pal, 'square', 700, 900, 300); // draws without throwing
+assert.ok(B.busyness(B.cleanSpec({ ...ds, bands: [0, 1, 2].map(() => ({ ...ds.bands[0], el: 'strands', w: 0.03 })) })).some(t => /detailed/.test(t)));
 console.log('ok');

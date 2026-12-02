@@ -184,8 +184,8 @@
     return {
       len: cum[cum.length - 1],
       at(s) {
-        let i = 1;
-        while (i < cum.length - 1 && cum[i] < s) i++;
+        let i = 1, hi = cum.length - 1; // the first segment ending at or past s (binary search)
+        while (i < hi) { const m = (i + hi) >> 1; if (cum[m] < s) i = m + 1; else hi = m; }
         const t = (s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
         return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI];
       },

@@ -242,6 +242,130 @@
     return s;
   }
 
+  // ---------- Strands: 1-4 strands twisting along the band, with loops and lobes, alternating over and under ----------
+  const strandWidth = (n, look) => [0.16, 0.16, 0.13, 0.11][n - 1] * (look === 'rope' ? 1.4 : 1);
+  // Strand i of n, in run-local coordinates (x along, +y outward), sampled over t in [-r, len + r]. kw: the strand with its outline.
+  function strandCurves(t, len, w, kw) {
+    const sw = w * strandWidth(t.n, t.look), P0 = 5 * w / t.cross;
+    if (len < 0.75 * P0) return null;
+    const P = len / Math.max(1, Math.min(Math.round(len / P0), Math.floor(len / (0.75 * P0))));
+    const A = t.wave * (w / 2 - (kw ?? sw) / 2), r = t.loop * P / (2 * Math.PI), dt = Math.min(0.0375 * w, P / 64) / (1 + t.loop);
+    const m = Math.ceil((len + 2 * r) / dt), lines = [];
+    for (let i = 0; i < t.n; i++) {
+      const l = [];
+      for (let k = 0; k <= m; k++) {
+        const s = -r + (len + 2 * r) * k / m, th = 2 * Math.PI * s / P + 2 * Math.PI * i / t.n;
+        l.push([s + r * Math.sin(th), A * (Math.cos(th) + t.lobe * Math.cos(3 * th)) / (1 + t.lobe)]);
+      }
+      lines.push(l);
+    }
+    return { lines, P, P0, sw };
+  }
+  // Every crossing with x0 <= x <= x1, segments bucketed by x. Each strand's events, numbered m along it, are over when
+  // m + s is even; s is solved breadth-first so the two events of each crossing differ.
+  function strandCrossings(lines, x0, x1) {
+    let cw = 1e-9, lo = Infinity, hi = -Infinity, ns = 0;
+    for (const l of lines) for (let k = 1; k < l.length; k++) { cw = Math.max(cw, Math.abs(l[k][0] - l[k - 1][0])); lo = Math.min(lo, l[k][0], l[k - 1][0]); hi = Math.max(hi, l[k][0]); ns++; }
+    // segments sorted into cells by x (a counting sort): cell c holds slots start[c] .. start[c + 1], each with its strand,
+    // index and ends, kept flat so the pair tests run over contiguous memory
+    const cell = (l, k) => Math.floor((Math.min(l[k][0], l[k + 1][0]) - lo) / cw), nc = Math.floor((hi - lo) / cw) + 2;
+    const start = new Int32Array(nc + 2), si = new Int32Array(ns), sk = new Int32Array(ns), E = new Float64Array(4 * ns), out = [];
+    for (const l of lines) for (let k = 0; k + 1 < l.length; k++) start[cell(l, k) + 2]++;
+    for (let c = 2; c < start.length; c++) start[c] += start[c - 1];
+    lines.forEach((l, i) => { for (let k = 0; k + 1 < l.length; k++) { const n = start[cell(l, k) + 1]++; si[n] = i; sk[n] = k; E[4 * n] = l[k][0]; E[4 * n + 1] = l[k][1]; E[4 * n + 2] = l[k + 1][0]; E[4 * n + 3] = l[k + 1][1]; } });
+    const test = (m, n) => {
+      const i = si[m], ki = sk[m], j = si[n], kj = sk[n];
+      if (i === j && Math.abs(ki - kj) < 2) return;
+      const ax = E[4 * m], ay = E[4 * m + 1], bx = E[4 * m + 2], by = E[4 * m + 3], cx = E[4 * n], cy = E[4 * n + 1], dx = E[4 * n + 2], dy = E[4 * n + 3];
+      if (Math.max(ay, by) < Math.min(cy, dy) || Math.min(ay, by) > Math.max(cy, dy)) return;
+      const ux = bx - ax, uy = by - ay, vx = dx - cx, vy = dy - cy, den = ux * vy - uy * vx;
+      if (!den) return;
+      const p = ((cx - ax) * vy - (cy - ay) * vx) / den, q = ((cx - ax) * uy - (cy - ay) * ux) / den;
+      // a little past each end, so a crossing at a shared sample (common: samples fall on whole fractions of a period) is
+      // never missed; found twice, it's merged below
+      if (p < -1e-9 || p > 1 + 1e-9 || q < -1e-9 || q > 1 + 1e-9) return;
+      const x = ax + ux * p;
+      if (x < x0 || x > x1) return;
+      const A = [i, ki, ki + Math.min(Math.max(p, 0), 1)], B = [j, kj, kj + Math.min(Math.max(q, 0), 1)], [U, V] = i < j || (i === j && ki < kj) ? [A, B] : [B, A];
+      out.push({ i: U[0], j: V[0], ki: U[1], kj: V[1], x, y: ay + uy * p, phi: Math.atan2(Math.abs(den), ux * vx + uy * vy), ea: U[2], eb: V[2] });
+    };
+    for (let c = 0; c < nc; c++) // segment pairs in this cell, then with the next cell
+      for (let a = start[c]; a < start[c + 1]; a++) for (let b = a + 1; b < start[c + 2]; b++) test(a, b);
+    out.sort((p, q) => p.x - q.x);
+    for (let n = out.length - 1; n > 0; n--) // the same crossing found from two neighbouring segment pairs
+      for (let m = n - 1; m >= 0 && out[n].x - out[m].x < 1e-7; m--) if (out[m].i === out[n].i && out[m].j === out[n].j && Math.abs(out[m].y - out[n].y) < 1e-7) { out.splice(n, 1); break; }
+    // Number each strand's events in order along it. Where a strand leaves the window and comes back (a loop over its
+    // edge), each part inside gets its own s, kept equal to the part before unless a crossing forces otherwise: the parts
+    // are separate curves in the window, and tying them can leave no answer (a loop half outside crosses itself once inside).
+    let np = 0;
+    const part = lines.map(l => { const o = new Int32Array(l.length); for (let k = 0, c = np; k < l.length; k++) o[k] = c += l[k][0] < x0 || l[k][0] > x1; np = o[l.length - 1] + 1; return o; });
+    const ev = lines.map(() => []);
+    out.forEach((x, n) => { ev[x.i].push([x.ea, n, 'a', part[x.i][x.ki]]); ev[x.j].push([x.eb, n, 'b', part[x.j][x.kj]]); });
+    for (const e of ev) e.sort((p, q) => p[0] - q[0]).forEach(([, n, side, pt], m) => Object.assign(out[n], side === 'a' ? { ma: m, pa: pt } : { mb: m, pb: pt }));
+    const adj = Array.from({ length: np }, () => []), s = new Int8Array(np).fill(-1);
+    for (const x of out) if (x.pa !== x.pb) { const v = 1 ^ ((x.ma + x.mb) & 1); adj[x.pa].push([x.pb, v]); adj[x.pb].push([x.pa, v]); }
+    for (const e of ev) e.forEach(([, , , r], k) => {
+      if (s[r] >= 0) return;
+      s[r] = k ? s[e[k - 1][3]] : 0;
+      for (const q = [r]; q.length;) { const a = q.shift(); for (const [b, v] of adj[a]) if (s[b] < 0) { s[b] = s[a] ^ v; q.push(b); } }
+    });
+    return out.map(({ i, j, ki, kj, x, y, phi, ma, pa }) => ({ i, j, ki, kj, x, y, phi, over: (ma + s[pa]) % 2 === 0 ? 'i' : 'j' }));
+  }
+  function strandsSVG(pts, w, colors, fx, u, idp = 'b0', t = STRAND) {
+    const F = pathFrame(pts), cx = { fx, u, ink: colors.ink || '#2a2521', idp }, kw0 = 0.005 * u * fx.keyline;
+    const c = strandCurves(t, F.len, w, w * strandWidth(t.n, t.look) + kw0);
+    if (!c) return '';
+    const { lines, P, sw } = c, kw = sw + kw0, cols = [colors.fg, colors.fg2, colors.paper, colors.gold];
+    // clip each strand to 0 <= x <= len into pieces of mapped points with their arc lengths; segment k's clipped start is
+    // point ci[k] of piece pi[k]
+    const strands = lines.map(l => {
+      const pieces = [], pi = new Int32Array(l.length), ci = new Int32Array(l.length);
+      let cur = null;
+      for (let k = 0; k + 1 < l.length; k++) {
+        const a = l[k], b = l[k + 1], dx = b[0] - a[0];
+        let p0 = 0, p1 = 1;
+        if (dx) { const pa = -a[0] / dx, pb = (F.len - a[0]) / dx; p0 = Math.max(0, Math.min(pa, pb)); p1 = Math.min(1, Math.max(pa, pb)); }
+        else if (a[0] < 0 || a[0] > F.len) p1 = -1;
+        if (p0 > p1) { cur = null; continue; }
+        const dy = b[1] - a[1], q1 = F.at(a[0] + dx * p1, a[1] + dy * p1);
+        if (!cur || p0 > 0) { cur = { pts: [F.at(a[0] + dx * p0, a[1] + dy * p0)], cum: [0] }; pieces.push(cur); }
+        const n = cur.pts.length - 1, q0 = cur.pts[n];
+        pi[k] = pieces.length - 1; ci[k] = n;
+        cur.pts.push(q1); cur.cum.push(cur.cum[n] + Math.hypot(q1[0] - q0[0], q1[1] - q0[1]));
+        if (p1 < 1) cur = null;
+      }
+      return { pieces, pi, ci };
+    });
+    // each piece resampled once every 1.5 or less of arc (as plaitSVG's seg samples s) and written out once, so a piece
+    // redrawn through a crossing lies exactly on the strand beneath it
+    const P2 = ([x, y]) => f(x) + ',' + f(y);
+    const point = (pc, s) => { // the point at arc length s
+      const { pts: q, cum } = pc;
+      let j = 1, hi = cum.length - 1;
+      while (j < hi) { const m = (j + hi) >> 1; if (cum[m] < s) j = m + 1; else hi = m; }
+      const r = (s - cum[j - 1]) / ((cum[j] - cum[j - 1]) || 1), [x0, y0] = q[j - 1], [x1, y1] = q[j];
+      return [x0 + (x1 - x0) * r, y0 + (y1 - y0) * r];
+    };
+    for (const st of strands) for (const pc of st.pieces) {
+      const L = pc.cum[pc.cum.length - 1], n = Math.max(2, Math.ceil(L / 1.5));
+      pc.len = L; pc.step = L / n; pc.grid = [];
+      for (let k = 0; k <= n; k++) pc.grid.push(P2(point(pc, L * k / n)));
+    }
+    const seg = (pc, a, b) => { // the piece between arc lengths a and b
+      a = Math.max(0, a); b = Math.min(pc.len, b);
+      return 'M' + [P2(point(pc, a)), ...pc.grid.slice(Math.floor(a / pc.step) + 1, Math.ceil(b / pc.step)), P2(point(pc, b))].join('L');
+    };
+    let s = '';
+    strands.forEach((st, i) => { for (const pc of st.pieces) s += strand('M' + pc.grid.join('L'), cols[i], sw, cx); });
+    const e = 0.003 * u; // no shadow at each crossing, as for the plait
+    for (const x of strandCrossings(lines, 0, F.len)) {
+      const i = x.over === 'i' ? x.i : x.j, k = x.over === 'i' ? x.ki : x.kj, st = strands[i], pc = st.pieces[st.pi[k]], q0 = pc.pts[st.ci[k]];
+      const [px, py] = F.at(x.x, x.y), m = pc.cum[st.ci[k]] + Math.hypot(px - q0[0], py - q0[1]), g = Math.min(P / 4, kw / Math.sin(x.phi));
+      s += strand(seg(pc, m - g - e, m + g + e), cols[i], sw, cx, seg(pc, m - g, m + g));
+    }
+    return s;
+  }
+
   // ---------- Scrolling vine: a wavy stem; at each crest a tapering branch curls into the hollow and ends in a flower ----------
   function scrollGeom(pts, w, seed, density) {
     const F = pathFrame(pts), r = rng(seed), k = w / 26, A = 0.2 * w, lim = 0.48 * w;
@@ -370,7 +494,7 @@
   // A path element along one side; cuts ([s0, s1] along the side) leave gaps that end in a collar and two curls.
   function pathOne(b, side, w, colors, Q, cuts = []) {
     const { fx, u, idp } = Q.cx, all = pathAlong(side, b.curve, b.period * w, b.amp * w), Wr = w * b.size;
-    const draw = pts => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
+    const draw = pts => b.el === 'plait' ? plaitSVG(pts, w, colors, fx, u, idp, b.size) : b.el === 'strands' ? strandsSVG(pts, w, colors, fx, u, idp, b.strand) : b.el === 'scroll' ? scrollSVG(pts, w, colors, fx, u, b.seed, b.density, idp) : ropeSVG(pts, Wr, colors, fx, u, idp, b.seed);
     const studs = () => b.el === 'rope' && b.curve === 'swag' ? cusps(side, b.period * w, b.amp * w) : [];
     if (!cuts.length) return draw(all) + studs().map(([x, y]) => `<g transform="translate(${f(x)} ${f(y)})">${pieceSVG('boss', Wr * 0.55, colors, fx, idp, u)}</g>`).join('');
     const wk = walker(side), len = wk.len, N = all.length - 1, runs = runsOf(len, cuts), inCut = s => cuts.some(([c0, c1]) => s > c0 && s < c1);
@@ -702,7 +826,7 @@
   ].map(e => ({ ...e, spec: cleanSpec(e.spec) }));
 
   // ---------- Busyness: quiet notes that name what to change ----------
-  const DETAILED = ['rope', 'plait', 'scroll', 'vine', 'meander', 'twist', 'laurel', 'rosette', 'florets'];
+  const DETAILED = ['rope', 'plait', 'scroll', 'vine', 'meander', 'twist', 'laurel', 'rosette', 'florets', 'strands'];
   // a shapes band is detailed once it has links or an inner layer
   const detailedShapes = b => b.el === 'shapes' && (b.links !== 'none' || [b.shape, b.shape2].some(x => x && x.level >= 2));
   function busyness(spec, width = 1) {
@@ -777,7 +901,7 @@
     return o;
   }
 
-  const colorsOf = (pal, b) => ({ bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2), link: col(pal, b.link ?? 5), ink: pal.ink, gold: pal.gold });
+  const colorsOf = (pal, b) => ({ bg: col(pal, b.bg), fg: col(pal, b.fg), fg2: col(pal, b.fg2), link: col(pal, b.link ?? 5), ink: pal.ink, gold: pal.gold, paper: '#ffffff' });
   // A band's ground: flat colour, a pattern over it, and gilt when the ground is gold (slot 5). top/bot: its edge lines.
   function groundSVG(b, pal, area, top, bot, idp, u, use) {
     if (b.bg < 0) return '';
@@ -896,7 +1020,7 @@
     };
   }
 
-  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
+  const API = { STRAND, STRAND_LOOKS, SHAPE_BANDS, linkPath, shapeTurn, fitCount, shapeBand, motifRing, LINKS, BAND_TURNS, SHAPES, SHAPE_NAMES, PIECE_LABELS, shapeSVG, painter, pieceReach, reachNotes, subPath, voluteGeom, BUILTIN, busyness, complement, cleanLibrary, sides, pathAlong, pieceSVG, piecePlaces, ropePieces, ropeSVG, plaitCrossings, plaitSVG, strandWidth, strandCurves, strandCrossings, strandsSVG, scrollCurls, scrollSVG, MOTIFS, ELEMENTS, PATH_ELEMENTS, col, defaultSpec, cleanSpec, genBorder, borderSVG, dividerSVG, SCALE };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.Border = API;
 })(this);
